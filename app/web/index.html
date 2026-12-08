@@ -1087,7 +1087,7 @@ function layoutFrame() {
 	const fillName = kind === 4 ? "Draw" : kind === 0 ? "Shader" : "Black";
 	const fine = window.matchMedia("(pointer: fine)").matches;
 	note.textContent = framed ? (fine ? "alt scales · shift or right button rotates" : "") : fillName + " fills the Loop and ignores the transform";
-	if (framed && fine) note.title = "Alt-drag scales: up is bigger, and without Preserve aspect, sideways scales the width. Shift-drag or the right button rotates: one frame width is half a turn, clockwise to the right. A pinch on the trackpad scales and rotates.";
+	if (framed && fine) note.title = "Alt-drag scales: up is bigger, and without Preserve aspect, sideways scales the width. Shift-drag or the right button rotates: a drag of one frame width is half a turn, and a drag to the right turns clockwise. A pinch on the trackpad scales and rotates.";
 	else note.removeAttribute("title");
 	const t = currentTransform();
 	const ar = state.imageAspect || aspect;
@@ -1365,7 +1365,7 @@ function fxParamText(mode, which, v) {
 const fx1 = makeFader({ name: "fx_param1", label: "Mix", dense: true, off: () => Number(state.local.fx_mode) === 1, text: (v) => fxParamText(Number(state.local.fx_mode), 1, v) });
 const fx2 = makeFader({ name: "fx_param2", label: "Decay", dense: true, text: (v) => fxParamText(Number(state.local.fx_mode), 2, v) });
 const fx3 = makeFader({ name: "fx_param3", label: "Zoom", bipolar: true, dense: true, text: (v) => fxParamText(Number(state.local.fx_mode), 3, v) });
-const fxCount = makeFader({ name: "fx_count", label: "Aantal", dense: true, text: (v) => String(Math.min(Math.round(v), Number(state.local.fx_mode) === GRID_MODE ? GRID_MAX : 16)), span: () => Number(state.local.fx_mode) === GRID_MODE ? { min: 0, max: GRID_MAX } : null });
+const fxCount = makeFader({ name: "fx_count", label: "Count", dense: true, text: (v) => String(Math.min(Math.round(v), Number(state.local.fx_mode) === GRID_MODE ? GRID_MAX : 16)), span: () => Number(state.local.fx_mode) === GRID_MODE ? { min: 0, max: GRID_MAX } : null });
 const fxBlend = makeBlendPick("fx_repeat_blend");
 const fxTog = makeTog("FX");
 const bakeTog = makeTog("Bake FX", "amber");
@@ -1373,10 +1373,10 @@ fxTog.el.addEventListener("click", () => pickBool("fx_enabled"));
 bakeTog.el.addEventListener("click", () => pickBool("fx_commit"));
 const fxSeg = makeSeg(FX_MODES.map((name, i) => ({ value: i, label: name })), (value) => pickInt("fx_mode", value));
 fxSeg.el.classList.add("modes");
-const sfx1 = makeFader({ name: "source_fx_param1", label: "Afstand", dense: true, off: () => Number(state.local.source_fx_mode) === 1, text: (v) => fxParamText(Number(state.local.source_fx_mode), 1, v) });
-const sfx2 = makeFader({ name: "source_fx_param2", label: "Hoek", dense: true, text: (v) => fxParamText(Number(state.local.source_fx_mode), 2, v) });
+const sfx1 = makeFader({ name: "source_fx_param1", label: "Distance", dense: true, off: () => Number(state.local.source_fx_mode) === 1, text: (v) => fxParamText(Number(state.local.source_fx_mode), 1, v) });
+const sfx2 = makeFader({ name: "source_fx_param2", label: "Angle", dense: true, text: (v) => fxParamText(Number(state.local.source_fx_mode), 2, v) });
 const sfx3 = makeFader({ name: "source_fx_param3", label: "Zoom", bipolar: true, dense: true, text: (v) => fxParamText(Number(state.local.source_fx_mode), 3, v) });
-const sfxCount = makeFader({ name: "source_fx_count", label: "Aantal", dense: true, text: (v) => String(Math.min(Math.round(v), Number(state.local.source_fx_mode) === GRID_MODE ? GRID_MAX : 16)), span: () => Number(state.local.source_fx_mode) === GRID_MODE ? { min: 0, max: GRID_MAX } : null });
+const sfxCount = makeFader({ name: "source_fx_count", label: "Count", dense: true, text: (v) => String(Math.min(Math.round(v), Number(state.local.source_fx_mode) === GRID_MODE ? GRID_MAX : 16)), span: () => Number(state.local.source_fx_mode) === GRID_MODE ? { min: 0, max: GRID_MAX } : null });
 const sfxBlend = makeBlendPick("source_fx_repeat_blend");
 const sfxTog = makeTog("Source FX");
 sfxTog.el.addEventListener("click", () => pickBool("source_fx_enabled"));
@@ -1480,7 +1480,7 @@ const setupOverlay = h("div.overlay", null,
 			exportPath,
 			h("div.row", null, h("span.hint", null, "fps"), fpsSeg)),
 		h("div.osec", null, h("span.pt", null, "Source framing"),
-			h("p", null, "Also as switches above the trackpad."),
+			h("p", null, "The same switches are above the trackpad."),
 			h("div.row", null, aspectSetup.el, barsSetup.el),
 			h("div.row", null, h("span.hint", null, "Webcam"), camDown, camValue, camUp)),
 		h("div.osec", null, h("span.pt", null, "Loop view"), gain.el),
@@ -1960,7 +1960,7 @@ const main = h("main", null,
 		h("div.panel.xf", null,
 			h("div.ph", null, h("span.pt", null, "Transform"), h("span.hint.clip", { title: "A drag or one finger moves. A pinch scales and rotates, on a trackpad too. Alt-drag scales. Shift-drag or the right button rotates." }, "drag moves · pinch scales and rotates"), h("div.sp"), aspectTog.el, barsTog.el),
 			pad,
-			h("div.xfread", null, h("span", null, "X", readX), h("span", null, "Y", readY), h("span", null, "Scale", readS), h("span", null, "Rotate", readR), h("div.sp"), resetBtn)),
+			h("div.xfread", null, h("span", null, "X", readX), h("span", null, "Y", readY), h("span", null, "Scale", readS), h("span", null, "Rotation", readR), h("div.sp"), resetBtn)),
 		fxPanel),
 	setupOverlay, mixOverlay);
 stage.append(status, main);
