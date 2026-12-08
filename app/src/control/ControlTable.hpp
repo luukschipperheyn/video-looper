@@ -16,7 +16,8 @@ enum class Web { Hidden, Read, Write };
 // by itself (ADR-0003).
 enum class Keep { Session, Saved, StartsOff };
 
-// In: part of a Video preset. Loading a Video sets it from that Video's preset, or to its default.
+// In: part of a Video preset. When a Video swaps in, it is set from that Video's preset, else to its default.
+// The launch restore swap keeps the saved setup's value.
 enum class Preset { Out, In };
 
 struct Control {
