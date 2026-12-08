@@ -34,6 +34,7 @@ struct FakeSource : SourcePort {
 	std::vector<Loaded> playback;
 	std::vector<std::string> page;
 	std::vector<int> webcams;
+	SourceStatus live;
 	void loadVideo(const std::string& path, float start, float length) override {
 		loads.push_back({path, start, length});
 	}
@@ -52,7 +53,7 @@ struct FakeSource : SourcePort {
 	void choose(SourceKind) override {}
 	void setPlayback(bool, bool, float start, float length) override { playback.push_back({"", start, length}); }
 	void restartFileAtLoopStart() override {}
-	SourceStatus status() const override { return {}; }
+	SourceStatus status() const override { return live; }
 };
 
 int main() {
@@ -267,7 +268,10 @@ int main() {
 		});
 		Instrument instrument(params, source, folders, presets, {});
 		instrument.addFolder("/v", {"/v/a.mov", "/v/b.mov", "/v/c.mov"});
-		auto swapIn = [&](const std::string& path) { instrument.record({SourceKind::File, path, 0, true}); };
+		auto swapIn = [&](const std::string& path) {
+			source.live = {SourceKind::File, path, 0, true};
+			instrument.record(source.live);
+		};
 
 		Outcome notVideo = instrument.savePreset();
 		check(!notVideo.ok && notVideo.topic == "preset" && notVideo.reason == "not a video",
@@ -333,6 +337,15 @@ int main() {
 		check(source.loads.back().start == 0.0f && source.loads.back().length == 1.0f,
 		      "20. the Video then loads at the default range");
 
+		params.setInt("record_blend_mode", 5);
+		instrument.setText("file_path", "/v/c.mov");
+		check(instrument.savePreset().ok && !presets.find("/v/c.mov") && presets.find("/v/a.mov") &&
+		          presets.find("/v/a.mov")->getInt("record_blend_mode") == 5,
+		      "20b. Save preset stores the Video on screen, not a requested one that has not swapped in");
+		check(instrument.presetSaved() && !instrument.presetDirty(),
+		      "20b. the saved and unsaved state is that of the Video on screen");
+		check(instrument.forgetPreset().ok && !presets.find("/v/a.mov"), "20b. Forget removes the Video on screen");
+
 		ParamBus wild;
 		wild.setFloat("record_blend_opacity", 5);
 		wild.setInt("record_blend_mode", -4);
@@ -342,6 +355,7 @@ int main() {
 		      "21. a preset value outside its range is clamped");
 
 		params.setInt("source_kind", int(SourceKind::Shader));
+		source.live = {};
 		instrument.setText("file_path", "/v/c.mov");
 		check(source.loads.back().path == "/v/c.mov", "22. the path field loads the Video");
 		ParamBus ranged;
@@ -352,6 +366,8 @@ int main() {
 		check(source.loads.back().path == "/v/b.mov" && source.loads.back().start == 0.75f,
 		      "22. choosing Video loads the path at its preset's range");
 		params.setInt("source_kind", int(SourceKind::Webcam));
+		source.live = {SourceKind::Webcam, "/v/b.mov", 0, true};
+		instrument.record(source.live);
 		check(!instrument.savePreset().ok, "22. Save preset is refused for the webcam");
 	}
 
@@ -372,7 +388,8 @@ int main() {
 		instrument.restoreSource();
 		check(source.loads.back().path == "/v/a.mov" && source.loads.back().start == 0.25f,
 		      "23. the launch restore opens the Video at the saved setup's range");
-		instrument.record({SourceKind::File, "/v/a.mov", 0, true});
+		source.live = {SourceKind::File, "/v/a.mov", 0, true};
+		instrument.record(source.live);
 		check(params.getInt("record_blend_mode") == 9 && params.getFloat("file_loop_start") == 0.25f,
 		      "23. the launch restore keeps the saved setup's values");
 		check(instrument.presetDirty(), "23. and shows them as unsaved");
@@ -394,7 +411,8 @@ int main() {
 		                     [](const std::string&) -> std::optional<std::uintmax_t> { return 10; });
 		Instrument instrument(params, source, folders, presets, {});
 		instrument.loadVideo("/v/a.mov");
-		instrument.record({SourceKind::File, "/v/a.mov", 0, true});
+		source.live = {SourceKind::File, "/v/a.mov", 0, true};
+		instrument.record(source.live);
 		Outcome unsaved = instrument.savePreset();
 		check(!unsaved.ok && unsaved.topic == "preset" && unsaved.reason == "could not save" &&
 		          !instrument.presetSaved(),

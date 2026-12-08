@@ -96,6 +96,7 @@ public:
 	// Asks the Source for the Video, webcam, Shader, Black, or Draw the controls already hold.
 	void restoreSource();
 
+	// The current Video is the one the Source plays now, not one requested that has not swapped in.
 	// Stores the preset controls for the current Video. Refused with "not a video" unless the Source is a Video
 	// with a path, with "no such video" when its file cannot be read, and with "could not save" when the
 	// presets file cannot be written.

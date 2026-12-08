@@ -329,8 +329,10 @@ void Instrument::applyPlayback() {
 }
 
 std::string Instrument::currentVideo() const {
-	if (params.getInt("source_kind") != int(SourceKind::File)) return {};
-	return params.getString("file_path");
+	// The live Source, not the controls: they name a requested Video before it swaps in, and after a load fails.
+	SourceStatus live = source.status();
+	if (live.kind != SourceKind::File) return {};
+	return live.path;
 }
 
 std::vector<std::string> Instrument::currentVideos() const {

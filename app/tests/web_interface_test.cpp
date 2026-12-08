@@ -30,6 +30,7 @@ struct FakeSource : SourcePort {
 	std::string dubbed;
 	std::vector<std::string> page;
 	int webcam = -1;
+	SourceStatus live;
 	void loadVideo(const std::string& path, float, float) override { loaded = path; }
 	void queueDub(const std::string& path, float, float) override { dubbed = path; }
 	void primePage(const std::vector<PageVideo>& videos) override {
@@ -41,7 +42,7 @@ struct FakeSource : SourcePort {
 	void choose(SourceKind) override {}
 	void setPlayback(bool, bool, float, float) override {}
 	void restartFileAtLoopStart() override {}
-	SourceStatus status() const override { return {}; }
+	SourceStatus status() const override { return live; }
 };
 
 struct Rig {
@@ -284,6 +285,7 @@ int main() {
 		rig.instrument.addFolder(videos.string(), {(videos / "a.mov").string(), (videos / "b.mov").string()});
 		rig.params.setInt("source_kind", int(SourceKind::File));
 		rig.params.setString("file_path", (videos / "a.mov").string());
+		rig.source.live = {SourceKind::File, (videos / "a.mov").string(), 0, true};
 		rig.frame();
 		const std::string& first = lastSnapshot(rig.wire);
 		check(first.find(R"("preset_saved":false)") != std::string::npos &&
@@ -308,6 +310,7 @@ int main() {
 		          forgot.find(R"("presets":[])") != std::string::npos,
 		      "forget preset removes it and its catalog mark");
 		rig.params.setInt("source_kind", int(SourceKind::Shader));
+		rig.source.live = {};
 		rig.wire.push(R"({"t":"save_preset"})");
 		rig.frame();
 		check(sentHas(rig.wire, R"({"t":"reject","name":"preset","reason":"not a video"})"),
