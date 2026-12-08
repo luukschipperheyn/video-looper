@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="nl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -138,7 +138,7 @@ button:disabled{opacity:.35}
 .panic .psub{font-size:10px;color:#b0625b;text-align:center;padding:0 4px}
 .panic:active{background:#3a1512}
 .unknown{border-color:#5a4a2a!important;background:var(--panel2)!important}
-.unknown::after{content:'status onbekend';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;
+.unknown::after{content:'status unknown';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;
 	background:repeating-linear-gradient(45deg,#000d 0 8px,#000a 8px 16px);color:var(--amber);font-size:11px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;z-index:3}
 .videos{flex:1;min-height:0}
 .folders{display:flex;gap:4px;min-width:0;overflow:hidden}
@@ -246,12 +246,12 @@ const token = new URLSearchParams(location.search).get("token") || "";
 const FX_MODES = ["Feedback", "Diff", "Chroma", "Kaleido", "Blur", "Repeat", "Grid"];
 const FX_LABELS = [
 	["Mix", "Decay", "Zoom"],
-	["ongebruikt", "Schaal", "Decay"],
+	["unused", "Scale", "Decay"],
 	["Chroma", "Decay", "Zoom"],
-	["Segmenten", "Decay", "Zoom"],
+	["Segments", "Decay", "Zoom"],
 	["Radius", "Decay", "Zoom"],
-	["Afstand", "Hoek", "Aantal"],
-	["Afstand", "Hoek", "Aantal"],
+	["Distance", "Angle", "Count"],
+	["Distance", "Angle", "Count"],
 ];
 const REPEAT_MODE = 5;
 const GRID_MODE = 6;
@@ -397,7 +397,7 @@ function eraseOpen() {
 function sourceName() {
 	const kind = Number(state.local.source_kind);
 	if (kind === 0) return "Shader";
-	if (kind === 2) return "Zwart";
+	if (kind === 2) return "Black";
 	if (kind === 3) return "Webcam " + Math.round(valueOf("webcam_index", 0));
 	if (kind === 4) return "Draw";
 	return state.remote.video ? gestures.shortName(state.remote.video) : "";
@@ -518,7 +518,7 @@ const loopFill = h("i");
 const loopPct = h("span.num", null, "0%");
 const envFill = h("i");
 const envStage = h("span.est", null, "idle");
-const chipWrite = h("span.chip.rec", null, "Schrijft");
+const chipWrite = h("span.chip.rec", null, "Writing");
 const chipLatch = h("span.chip.rec", null, "Latch");
 const chipCue = h("span.chip.cue", null, "Cue");
 const chipFx = h("span.chip.fx", null, "FX");
@@ -549,9 +549,9 @@ const latchStatus = h("div.ps");
 const latchBtn = h("button.ptog.rec", { type: "button" }, h("i.led"), h("div.pn", null, "Latch"), latchStatus);
 const cueSub = h("div.sb");
 const cuePad = h("div.pad.cue", null, h("div.top", null, h("div.nm", null, "Cue")), cueSub);
-const cueVastStatus = h("div.ps");
-const cueVastBtn = h("button.ptog.cue", { type: "button" }, h("i.led"), h("div.pn", null, "Cue vast"), cueVastStatus);
-const panicBtn = h("button.panic", { type: "button" }, h("div", null, "PANIC"), h("div.psub", null, "Latch, Cue en gates los"));
+const cueLatchStatus = h("div.ps");
+const cueLatchBtn = h("button.ptog.cue", { type: "button" }, h("i.led"), h("div.pn", null, "Cue latch"), cueLatchStatus);
+const panicBtn = h("button.panic", { type: "button" }, h("div", null, "PANIC"), h("div.psub", null, "releases Latch, Cue and gates"));
 bindHold("gate", overdub);
 bindHold("erase", erase);
 bindHold("cue", cuePad);
@@ -561,7 +561,7 @@ latchBtn.addEventListener("click", () => {
 	noteUse("set", "arm_record", state.local.arm_record);
 	paint();
 });
-cueVastBtn.addEventListener("click", () => {
+cueLatchBtn.addEventListener("click", () => {
 	if (!linkUp() || !openSocket()) return;
 	model.value("cue_active", !state.local.cue_active);
 	noteUse("set", "cue_active", state.local.cue_active);
@@ -575,7 +575,7 @@ panicBtn.addEventListener("click", () => {
 const opacity = makeFader({ name: "record_blend_opacity", label: "Opacity", big: true, ticks: true, text: pct });
 
 const kindSeg = makeSeg(
-	[{ value: 1, label: "Video" }, { value: 3, label: "Webcam" }, { value: 0, label: "Shader" }, { value: 2, label: "Zwart" }, { value: 4, label: "Draw" }],
+	[{ value: 1, label: "Video" }, { value: 3, label: "Webcam" }, { value: 0, label: "Shader" }, { value: 2, label: "Black" }, { value: 4, label: "Draw" }],
 	(value) => pickInt("source_kind", value));
 kindSeg.el.classList.add("kindseg");
 const tapSeg = makeSeg(
@@ -791,11 +791,11 @@ const loopWin = h("div.win", null, loopStartHandle, loopEndHandle);
 const loopTrack = h("div.lr", null, loopWin);
 const runSeg = makeSeg([{ value: 0, label: "Free" }, { value: 1, label: "Trigger" }], (value) => pickInt("file_run_mode", value));
 const loopTog = makeTog("Loop");
-const pauseTog = makeTog("Pauze");
+const pauseTog = makeTog("Pause");
 loopTog.el.addEventListener("click", () => pickBool("file_loop"));
 pauseTog.el.addEventListener("click", () => pickBool("file_paused"));
 const loopPanel = h("div.panel.lrange", null,
-	h("div.ph", null, h("span.pt", null, "Video loop"), h("div.sp"), h("span.hint", null, "start"), loopStartOut, h("span.hint", null, "lengte"), loopLenOut),
+	h("div.ph", null, h("span.pt", null, "Video loop"), h("div.sp"), h("span.hint", null, "start"), loopStartOut, h("span.hint", null, "length"), loopLenOut),
 	loopTrack,
 	h("div.row", null, runSeg.el, h("div.sp"), loopTog.el, pauseTog.el));
 
@@ -846,7 +846,7 @@ aspectTog.el.classList.add("tog");
 barsTog.el.classList.add("tog");
 aspectTog.el.addEventListener("click", () => pickBool("video_aspect"));
 barsTog.el.addEventListener("click", () => pickBool("video_bars"));
-const resetBtn = h("button.btn", { type: "button" }, "Herstel");
+const resetBtn = h("button.btn", { type: "button" }, "Reset");
 const frameImg = h("img", { alt: "", draggable: "false" });
 const simg = h("div.simg", null, frameImg);
 const frame = h("div.lframe", null, simg, h("span.flabel", null, "LOOP"));
@@ -1084,10 +1084,10 @@ function layoutFrame() {
 	frame.classList.toggle("bars", !!state.local.video_bars && framed);
 	frame.classList.toggle("fillsrc", !framed);
 	outline.hidden = !framed;
-	const fillName = kind === 4 ? "Draw" : kind === 0 ? "Shader" : "Zwart";
+	const fillName = kind === 4 ? "Draw" : kind === 0 ? "Shader" : "Black";
 	const fine = window.matchMedia("(pointer: fine)").matches;
-	note.textContent = framed ? (fine ? "alt schaalt · shift of rechts draait" : "") : fillName + " vult de Loop en negeert de transform";
-	if (framed && fine) note.title = "Alt-sleep schaalt: omhoog groter, en zonder Preserve aspect schaalt opzij de breedte. Shift-sleep of de rechterknop draait: een framebreedte is een halve slag, naar rechts met de klok mee. Knijpen op het trackpad schuift, schaalt en draait.";
+	note.textContent = framed ? (fine ? "alt scales · shift or right button rotates" : "") : fillName + " fills the Loop and ignores the transform";
+	if (framed && fine) note.title = "Alt-drag scales: up is bigger, and without Preserve aspect, sideways scales the width. Shift-drag or the right button rotates: a drag of one frame width is half a turn, and a drag to the right turns clockwise. A pinch on the trackpad moves, scales and rotates.";
 	else note.removeAttribute("title");
 	const t = currentTransform();
 	const ar = state.imageAspect || aspect;
@@ -1365,7 +1365,7 @@ function fxParamText(mode, which, v) {
 const fx1 = makeFader({ name: "fx_param1", label: "Mix", dense: true, off: () => Number(state.local.fx_mode) === 1, text: (v) => fxParamText(Number(state.local.fx_mode), 1, v) });
 const fx2 = makeFader({ name: "fx_param2", label: "Decay", dense: true, text: (v) => fxParamText(Number(state.local.fx_mode), 2, v) });
 const fx3 = makeFader({ name: "fx_param3", label: "Zoom", bipolar: true, dense: true, text: (v) => fxParamText(Number(state.local.fx_mode), 3, v) });
-const fxCount = makeFader({ name: "fx_count", label: "Aantal", dense: true, text: (v) => String(Math.min(Math.round(v), Number(state.local.fx_mode) === GRID_MODE ? GRID_MAX : 16)), span: () => Number(state.local.fx_mode) === GRID_MODE ? { min: 0, max: GRID_MAX } : null });
+const fxCount = makeFader({ name: "fx_count", label: "Count", dense: true, text: (v) => String(Math.min(Math.round(v), Number(state.local.fx_mode) === GRID_MODE ? GRID_MAX : 16)), span: () => Number(state.local.fx_mode) === GRID_MODE ? { min: 0, max: GRID_MAX } : null });
 const fxBlend = makeBlendPick("fx_repeat_blend");
 const fxTog = makeTog("FX");
 const bakeTog = makeTog("Bake FX", "amber");
@@ -1373,10 +1373,10 @@ fxTog.el.addEventListener("click", () => pickBool("fx_enabled"));
 bakeTog.el.addEventListener("click", () => pickBool("fx_commit"));
 const fxSeg = makeSeg(FX_MODES.map((name, i) => ({ value: i, label: name })), (value) => pickInt("fx_mode", value));
 fxSeg.el.classList.add("modes");
-const sfx1 = makeFader({ name: "source_fx_param1", label: "Afstand", dense: true, off: () => Number(state.local.source_fx_mode) === 1, text: (v) => fxParamText(Number(state.local.source_fx_mode), 1, v) });
-const sfx2 = makeFader({ name: "source_fx_param2", label: "Hoek", dense: true, text: (v) => fxParamText(Number(state.local.source_fx_mode), 2, v) });
+const sfx1 = makeFader({ name: "source_fx_param1", label: "Distance", dense: true, off: () => Number(state.local.source_fx_mode) === 1, text: (v) => fxParamText(Number(state.local.source_fx_mode), 1, v) });
+const sfx2 = makeFader({ name: "source_fx_param2", label: "Angle", dense: true, text: (v) => fxParamText(Number(state.local.source_fx_mode), 2, v) });
 const sfx3 = makeFader({ name: "source_fx_param3", label: "Zoom", bipolar: true, dense: true, text: (v) => fxParamText(Number(state.local.source_fx_mode), 3, v) });
-const sfxCount = makeFader({ name: "source_fx_count", label: "Aantal", dense: true, text: (v) => String(Math.min(Math.round(v), Number(state.local.source_fx_mode) === GRID_MODE ? GRID_MAX : 16)), span: () => Number(state.local.source_fx_mode) === GRID_MODE ? { min: 0, max: GRID_MAX } : null });
+const sfxCount = makeFader({ name: "source_fx_count", label: "Count", dense: true, text: (v) => String(Math.min(Math.round(v), Number(state.local.source_fx_mode) === GRID_MODE ? GRID_MAX : 16)), span: () => Number(state.local.source_fx_mode) === GRID_MODE ? { min: 0, max: GRID_MAX } : null });
 const sfxBlend = makeBlendPick("source_fx_repeat_blend");
 const sfxTog = makeTog("Source FX");
 sfxTog.el.addEventListener("click", () => pickBool("source_fx_enabled"));
@@ -1404,7 +1404,7 @@ const bpmValue = h("span.bv.num");
 const bpmBox = h("div.bpm", null, bpmValue, h("span.u", null, "BPM"));
 const bpmDown = h("button.btn.sq", { type: "button" }, "−");
 const bpmUp = h("button.btn.sq", { type: "button" }, "+");
-const coupleTog = makeTog("Gekoppeld");
+const coupleTog = makeTog("Coupled");
 coupleTog.el.addEventListener("click", () => pickBool("tempo_coupled"));
 let bpmPid = null, bpmOrigin = 0, bpmY = 0;
 bpmBox.addEventListener("pointerdown", (event) => {
@@ -1436,16 +1436,16 @@ function bumpBpm(dir) {
 }
 bpmDown.addEventListener("click", () => bumpBpm(-1));
 bpmUp.addEventListener("click", () => bumpBpm(1));
-const speed = makeFader({ name: "read_speed_mult", label: "Leessnelheid", text: (v) => v.toFixed(2) });
+const speed = makeFader({ name: "read_speed_mult", label: "Read speed", text: (v) => v.toFixed(2) });
 const tempoPanel = h("div.panel.tempo", null,
-	h("div.ph", null, h("span.pt", null, "Tempo"), h("span.hint", null, "sleep BPM omhoog/omlaag"), h("div.sp"), coupleTog.el),
+	h("div.ph", null, h("span.pt", null, "Tempo"), h("span.hint", null, "drag BPM up/down"), h("div.sp"), coupleTog.el),
 	h("div.row", null, bpmDown, bpmBox, bpmUp, h("div.sp")),
 	speed.el);
 
 const opacityPanel = h("div.panel", null, opacity.el);
-const closeMix = h("button.btn", { type: "button" }, "Sluit");
+const closeMix = h("button.btn", { type: "button" }, "Close");
 const mixOverlay = h("div.overlay", null,
-	h("div.ph", null, h("span.pt", null, "ADSR, Opacity en Tempo"), h("span.hint", null, "de pads, FX en het trackpad blijven bereikbaar"), h("div.sp"), closeMix),
+	h("div.ph", null, h("span.pt", null, "ADSR, Opacity and Tempo"), h("span.hint", null, "the pads, FX and trackpad stay in reach"), h("div.sp"), closeMix),
 	h("div.drawer", null, opacityPanel, adsrPanel, tempoPanel));
 closeMix.addEventListener("click", closeOverlay);
 
@@ -1471,23 +1471,23 @@ camUp.addEventListener("click", () => stepCam(1));
 const gain = makeFader({ name: "gain_mix", label: "Blend gain", text: (v) => v.toFixed(2) });
 const setupFolderNames = h("p");
 const linkValue = h("p");
-const closeSetup = h("button.btn", { type: "button" }, "Sluit");
+const closeSetup = h("button.btn", { type: "button" }, "Close");
 const setupOverlay = h("div.overlay", null,
-	h("div.ph", null, h("span.pt", null, "Setup"), h("span.hint", null, "tweede laag · de pads blijven bereikbaar"), h("div.sp"), closeSetup),
+	h("div.ph", null, h("span.pt", null, "Setup"), h("span.hint", null, "second layer · the pads stay in reach"), h("div.sp"), closeSetup),
 	h("div.ogrid", null,
 		h("div.osec", null, h("span.pt", null, "Export"),
-			h("p", null, "Export schrijft naar een .mov op de Mac. Het pad kies je daar."),
+			h("p", null, "Export writes a .mov on the Mac. Choose the path there."),
 			exportPath,
 			h("div.row", null, h("span.hint", null, "fps"), fpsSeg)),
-		h("div.osec", null, h("span.pt", null, "Source-framing"),
-			h("p", null, "Ook als schakelaar boven het trackpad."),
+		h("div.osec", null, h("span.pt", null, "Source framing"),
+			h("p", null, "The same switches are above the trackpad."),
 			h("div.row", null, aspectSetup.el, barsSetup.el),
 			h("div.row", null, h("span.hint", null, "Webcam"), camDown, camValue, camUp)),
-		h("div.osec", null, h("span.pt", null, "Loop-weergave"), gain.el),
+		h("div.osec", null, h("span.pt", null, "Loop view"), gain.el),
 		h("div.osec", null, h("span.pt", null, "Folder list"), setupFolderNames,
-			h("p", null, "Volgorde en mappen beheer je op de Mac.")),
+			h("p", null, "Manage the order and the folders on the Mac.")),
 		h("div.osec", null, h("span.pt", null, "Ableton Link"),
-			h("p", null, "Link en peers staan alleen-lezen in de Web interface. Aanzetten gebeurt op de Mac."),
+			h("p", null, "Link and peers are read-only in the Web interface. Turn Link on at the Mac."),
 			linkValue)));
 closeSetup.addEventListener("click", closeOverlay);
 let fpsKey = "";
@@ -1553,7 +1553,7 @@ function paintVideos() {
 		const start = state.page * state.pageSize;
 		grid.replaceChildren();
 		for (const name of state.videos.slice(start, start + state.pageSize)) grid.append(videoCell(name));
-		if (!state.videos.length) grid.append(h("div.vempty", null, "Nog niets gekozen."));
+		if (!state.videos.length) grid.append(h("div.vempty", null, "Nothing chosen yet."));
 		grid.append(sourceOver);
 	}
 	const kind = Number(state.local.source_kind);
@@ -1569,8 +1569,8 @@ function paintVideos() {
 	grid.classList.toggle("inactive", other);
 	sourceOver.hidden = !other;
 	if (other) {
-		const name = kind === 0 ? "Shader" : kind === 2 ? "Zwart" : "Webcam";
-		sourceOver.replaceChildren(h("div", null, "Source is ", h("b", null, name), ". Tik een Video om terug te gaan."));
+		const name = kind === 0 ? "Shader" : kind === 2 ? "Black" : "Webcam";
+		sourceOver.replaceChildren(h("div", null, "Source is ", h("b", null, name), ". Tap a Video to go back."));
 	}
 }
 
@@ -1598,7 +1598,7 @@ function paint() {
 	const loopH = Number(state.remote.loop_h);
 	if (loopW > 0 && loopH > 0) document.documentElement.style.setProperty("--loop", loopW + " / " + loopH);
 	conn.classList.toggle("lost", state.link !== "up");
-	connText.textContent = state.link === "up" ? "Verbonden" : "Verbinding weg · kijk op de Mac";
+	connText.textContent = state.link === "up" ? "Connected" : "Connection lost · check the Mac";
 	const loop = Number(state.remote.loop) || 0;
 	const env = Number(state.remote.envelope) || 0;
 	const stageN = Number(state.remote.stage) || 0;
@@ -1618,7 +1618,7 @@ function paint() {
 	sourceNow.replaceChildren("Source ", h("b", null, sourceName()));
 	const fxMode = Number(state.local.fx_mode);
 	const srcMode = Number(state.local.source_fx_mode);
-	fxBtnText.textContent = (state.local.env_enabled ? "ADSR aan" : "ADSR uit") + " · " + pct(valueOf("record_blend_opacity", 1)) + " · " + compact(valueOf("bpm", 0), 1) + " BPM";
+	fxBtnText.textContent = (state.local.env_enabled ? "ADSR on" : "ADSR off") + " · " + pct(valueOf("record_blend_opacity", 1)) + " · " + compact(valueOf("bpm", 0), 1) + " BPM";
 	exportBtn.classList.toggle("on", state.exportOn);
 	exportText.textContent = state.exportOn ? clock(performance.now() - state.exportBase) : "Export";
 	exportReason.hidden = !state.exportReason;
@@ -1633,7 +1633,7 @@ function paint() {
 	erase.classList.toggle("unknown", unknown);
 	cuePad.classList.toggle("unknown", unknown);
 	latchBtn.classList.toggle("unknown", unknown);
-	cueVastBtn.classList.toggle("unknown", unknown);
+	cueLatchBtn.classList.toggle("unknown", unknown);
 	overdub.classList.toggle("open", writing);
 	erase.classList.toggle("open", erasing);
 	cuePad.classList.toggle("open", showing);
@@ -1641,13 +1641,13 @@ function paint() {
 	eraseFill.style.height = (erasing ? env : 0) * 100 + "%";
 	overdubStage.textContent = (writing || !erasing) && stageN ? (STAGES[stageN] || "") : "";
 	eraseStage.textContent = erasing && stageN ? (STAGES[stageN] || "") : "";
-	overdubSub.textContent = !linkUp() ? "" : state.local.arm_record ? "Latch · schrijft in Loop" : writing ? (showing ? "Cue actief · schrijft niet" : "schrijft in Loop") : "houd vast";
-	eraseSub.textContent = !linkUp() ? "" : erasing ? (showing ? "Cue actief · schrijft niet" : "schrijft zwart in Loop") : "houd vast";
-	cueSub.textContent = !linkUp() ? "" : showing ? "toont Audition · schrijft niet" : "houd vast · Audition tonen";
+	overdubSub.textContent = !linkUp() ? "" : state.local.arm_record ? "Latch · writing into Loop" : writing ? (showing ? "Cue active · not writing" : "writing into Loop") : "hold";
+	eraseSub.textContent = !linkUp() ? "" : erasing ? (showing ? "Cue active · not writing" : "writing black into Loop") : "hold";
+	cueSub.textContent = !linkUp() ? "" : showing ? "showing Audition · not writing" : "hold · show Audition";
 	latchBtn.classList.toggle("on", !!state.local.arm_record);
-	cueVastBtn.classList.toggle("on", !!state.local.cue_active);
-	latchStatus.textContent = !linkUp() ? "" : state.local.arm_record ? "aan · schrijft" : "uit";
-	cueVastStatus.textContent = !linkUp() ? "" : state.local.cue_active ? "aan" : "uit";
+	cueLatchBtn.classList.toggle("on", !!state.local.cue_active);
+	latchStatus.textContent = !linkUp() ? "" : state.local.arm_record ? "on · writing" : "off";
+	cueLatchStatus.textContent = !linkUp() ? "" : state.local.cue_active ? "on" : "off";
 
 	for (const fader of faders) {
 		const control = schema[fader.name];
@@ -1689,14 +1689,14 @@ function paint() {
 	loopStartOut.textContent = pct(loopStart);
 	loopLenOut.textContent = pct(loopLen);
 	paintSeg(runSeg, state.local.file_run_mode);
-	paintTog(loopTog, state.local.file_loop, state.local.file_loop ? "aan" : "uit");
-	paintTog(pauseTog, state.local.file_paused, state.local.file_paused ? "aan" : "uit");
+	paintTog(loopTog, state.local.file_loop, state.local.file_loop ? "on" : "off");
+	paintTog(pauseTog, state.local.file_paused, state.local.file_paused ? "on" : "off");
 	const sourceKind = Number(state.local.source_kind);
 	loopPanel.classList.toggle("dimmed", Number.isFinite(sourceKind) && sourceKind !== 1);
-	paintTog(aspectTog, state.local.video_aspect, state.local.video_aspect ? "aan" : "uit");
-	paintTog(barsTog, state.local.video_bars, state.local.video_bars ? "aan" : "uit");
-	paintTog(aspectSetup, state.local.video_aspect, state.local.video_aspect ? "aan" : "uit");
-	paintTog(barsSetup, state.local.video_bars, state.local.video_bars ? "aan" : "uit");
+	paintTog(aspectTog, state.local.video_aspect, state.local.video_aspect ? "on" : "off");
+	paintTog(barsTog, state.local.video_bars, state.local.video_bars ? "on" : "off");
+	paintTog(aspectSetup, state.local.video_aspect, state.local.video_aspect ? "on" : "off");
+	paintTog(barsSetup, state.local.video_bars, state.local.video_bars ? "on" : "off");
 	setFrameImage(state.remote.video || "");
 	layoutFrame();
 	const stageName = stageN ? (STAGES[stageN] || "") : "";
@@ -1705,34 +1705,34 @@ function paint() {
 	envD.textContent = fmtT(valueOf("env_decay", 0));
 	envS.textContent = pct(valueOf("env_sustain", 0));
 	envR.textContent = fmtT(valueOf("env_release", 0));
-	paintTog(envTog, state.local.env_enabled, state.local.env_enabled ? "aan" : "uit");
+	paintTog(envTog, state.local.env_enabled, state.local.env_enabled ? "on" : "off");
 	adsrPanel.classList.toggle("envoff", !state.local.env_enabled);
 	drawAdsr();
 	paintSeg(fxSeg, state.local.fx_mode);
 	paintSeg(sfxSeg, state.local.source_fx_mode);
-	paintTog(fxTog, state.local.fx_enabled, state.local.fx_enabled ? "aan" : "uit");
-	paintTog(sfxTog, state.local.source_fx_enabled, state.local.source_fx_enabled ? "aan" : "uit");
+	paintTog(fxTog, state.local.fx_enabled, state.local.fx_enabled ? "on" : "off");
+	paintTog(sfxTog, state.local.source_fx_enabled, state.local.source_fx_enabled ? "on" : "off");
 	sfxHint.hidden = !stampMode(srcMode);
 	sfxHint.textContent = srcMode === GRID_MODE
-		? "Afstand geldt voor beide assen. Hoek 0 wijst naar rechts, de tweede as staat daar haaks op. Aantal is per as. De blend legt elke kopie op de vorige; zwart dekt niet."
-		: "Afstand is een deel van de hoogte, hoek 0 wijst naar rechts, aantal zijn extra kopieën. De blend legt elke kopie op de vorige; zwart dekt niet.";
+		? "Distance applies to both axes. Angle 0 points right, and the second axis is at a right angle to it. Count is per axis. The blend lays each copy over the one before; black does not cover."
+		: "Distance is a fraction of the height, angle 0 points right, and count is the number of extra copies. The blend lays each copy over the one before; black does not cover.";
 	const showProgram = state.fxChain !== "source";
 	fxEdit.hidden = !showProgram;
 	sfxEdit.hidden = showProgram;
-	chainHint.textContent = showProgram ? "op het Program" : "vóór Audition en Overdub";
+	chainHint.textContent = showProgram ? "on the Program" : "before Audition and Overdub";
 	paintChoice(chainSeg, state.fxChain);
 	fxEdit.classList.toggle("dimmed", !state.local.fx_enabled);
 	sfxEdit.classList.toggle("dimmed", !state.local.source_fx_enabled);
 	const bakeOn = !!state.local.fx_commit;
 	const fxOn = !!state.local.fx_enabled;
 	bakeTog.el.classList.toggle("on", bakeOn);
-	bakeTog.status.textContent = bakeOn && fxOn ? "in Loop" : bakeOn ? "aan" : "uit";
+	bakeTog.status.textContent = bakeOn && fxOn ? "in Loop" : bakeOn ? "on" : "off";
 	bpmValue.textContent = compact(valueOf("bpm", 0), 1);
-	paintTog(coupleTog, state.local.tempo_coupled, state.local.tempo_coupled ? "aan" : "uit");
+	paintTog(coupleTog, state.local.tempo_coupled, state.local.tempo_coupled ? "on" : "off");
 	paintFps();
 	camValue.textContent = String(Math.round(valueOf("webcam_index", 0)));
 	exportPath.textContent = state.local.record_path || "";
-	linkValue.textContent = state.local.link_enabled ? "aan" : "uit";
+	linkValue.textContent = state.local.link_enabled ? "on" : "off";
 	midError.hidden = !state.midError;
 	midError.textContent = state.midError || "";
 }
@@ -1944,23 +1944,23 @@ ink.addEventListener("pointercancel", drawUp);
 paintDrawTools();
 
 const main = h("main", null,
-	h("div.pcol", null, h("div.odub", null, overdub, erase), latchBtn, cuePad, cueVastBtn, panicBtn),
+	h("div.pcol", null, h("div.odub", null, overdub, erase), latchBtn, cuePad, cueLatchBtn, panicBtn),
 	h("div.col", null,
 		h("div.panel.videos", null,
 			h("div.ph", null, kindSeg.el, h("div.sp"), tapSeg.el),
 			folderRow, grid, videoFoot, drawView),
 		h("div.panel.blend", null,
 			h("div.ph", null, h("span.pt", null, "Blend"), blendLabel, h("div.sp"),
-				h("div.fams", null, famSwatch("fl", "licht"), famSwatch("fd", "donker"), famSwatch("fc", "contrast"), famSwatch("fx", "verschil")),
-				h("span.hint", null, "· tik of veeg")),
+				h("div.fams", null, famSwatch("fl", "lighten"), famSwatch("fd", "darken"), famSwatch("fc", "contrast"), famSwatch("fx", "difference")),
+				h("span.hint", null, "· tap or swipe")),
 			blendGrid),
 		loopPanel,
 		midError),
 	h("div.col.rcol", null,
 		h("div.panel.xf", null,
-			h("div.ph", null, h("span.pt", null, "Transform"), h("span.hint.clip", { title: "Sleep of één vinger schuift. Knijpen schuift, schaalt en draait, ook op een trackpad. Alt-sleep schaalt. Shift-sleep of de rechterknop draait." }, "sleep schuift · knijp schuift, schaalt en draait"), h("div.sp"), aspectTog.el, barsTog.el),
+			h("div.ph", null, h("span.pt", null, "Transform"), h("span.hint.clip", { title: "A drag or one finger moves. A pinch moves, scales and rotates, on a trackpad too. Alt-drag scales. Shift-drag or the right button rotates." }, "drag moves · pinch moves, scales and rotates"), h("div.sp"), aspectTog.el, barsTog.el),
 			pad,
-			h("div.xfread", null, h("span", null, "X", readX), h("span", null, "Y", readY), h("span", null, "Schaal", readS), h("span", null, "Draai", readR), h("div.sp"), resetBtn)),
+			h("div.xfread", null, h("span", null, "X", readX), h("span", null, "Y", readY), h("span", null, "Scale", readS), h("span", null, "Rotation", readR), h("div.sp"), resetBtn)),
 		fxPanel),
 	setupOverlay, mixOverlay);
 stage.append(status, main);
