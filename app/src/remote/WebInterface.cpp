@@ -106,9 +106,10 @@ int WebInterface::clientCount() const {
 
 WebInterface::Step WebInterface::frame(Instrument& instrument, const WebLive& live) {
 	wire->setTokenRequired(live.tokenRequired);
-	wire->setSilenceWindow(live.silenceMs);
-	wire->setEnabled(live.enabled);
-	if (live.enabled && !wire->enabled()) instrument.setSwitch("ipad_page", false);
+	if (!opened) {
+		opened = true;
+		wire->setEnabled(true);
+	}
 	if (live.thumbsFresh) wire->setThumbs(live.thumbs);
 	if (wire->enabled()) {
 		bool keepFailure = keepsLoadFailure(live.params);

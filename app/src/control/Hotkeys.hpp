@@ -3,7 +3,7 @@
 class Instrument;
 
 struct KeysDown {
-	bool showUi = false;
+	bool showCard = false;
 	bool digit[10] = {};
 	bool sourcePrev = false;
 	bool sourceNext = false;

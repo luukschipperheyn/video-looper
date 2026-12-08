@@ -210,7 +210,6 @@ static float pump(WebInterface& web, RemoteSession& session, ParamBus& params) {
 	VideoPresets presets;
 	Instrument instrument(params, source, folders, presets, [&](float bpm) { linkTempo = bpm; });
 	WebLive live{params, folders};
-	live.enabled = true;
 	web.frame(instrument, live);
 	return linkTempo;
 }
@@ -250,6 +249,15 @@ int main() {
 	auto dir = std::filesystem::temp_directory_path() / ("vl-remote-test-" + std::to_string(getpid()));
 	std::filesystem::remove_all(dir);
 	auto tokenFile = dir / "remote-token";
+	{
+		RemoteSession session(tokenFile, "127.0.0.1", 0);
+		WebInterface web(session, {});
+		ParamBus params;
+		pump(web, session, params);
+		int fd = session.port() ? connectTo(session.port()) : -1;
+		check(session.enabled() && fd >= 0, "0. the first frame opens the server, with no control");
+		if (fd >= 0) close(fd);
+	}
 	{
 		RemoteSession session(tokenFile, "127.0.0.1", 0);
 		WebInterface web(session, {});
@@ -320,7 +328,7 @@ int main() {
 		payload = readText(client);
 		check(got && isSnapshot(payload) && field(payload, "bpm") == "120",
 		      "8. a new client first reads the published snapshot");
-		check(field(payload, "ipad_token").empty() && field(payload, "silence_ms").empty(),
+		check(field(payload, "ipad_token").empty(),
 		      "8. controls hidden from the Web interface are absent from the snapshot");
 
 		sendFrame(client.fd, 0x9, "hi");
@@ -471,14 +479,6 @@ int main() {
 		sendFrame(client.fd, 0x1, R"({"t":"release","name":"gate"})");
 		check(waitPads(session, false, false), "20. a release drops the gate pad without waiting");
 		sendFrame(client.fd, 0x1, R"({"t":"release","name":"cue"})");
-		session.setSilenceWindow(1000);
-		sendFrame(client.fd, 0x1, R"({"t":"hold","name":"gate"})");
-		check(waitPads(session, true, false), "20. a hold under a 1000 ms window opens the gate pad");
-		fakeNow = fakeNow.load() + std::chrono::milliseconds(500);
-		check(session.pads().gate, "20. the gate pad stays down 500 ms later under a 1000 ms window");
-		sendFrame(client.fd, 0x1, R"({"t":"release","name":"gate"})");
-		check(waitPads(session, false, false), "20. release clears the gate pad");
-		session.setSilenceWindow(300);
 
 		params.setBool("arm_record", true);
 		Ws other = openClient(port, session.token());
@@ -609,7 +609,6 @@ int main() {
 	{
 		RemoteSession session(tokenFile, "127.0.0.1", 0);
 		session.setEnabled(true);
-		session.setSilenceWindow(300);
 		Ws client = openClient(session.port(), session.token());
 		timeval sendTimeout{0, 200000};
 		setsockopt(client.fd, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout, sizeof sendTimeout);

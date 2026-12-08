@@ -12,13 +12,15 @@ struct PadHolds {
 	bool erase = false;
 };
 
+// How long a pad stays down after its last hold message.
+inline constexpr int kSilenceMs = 300;
+
 class Wire {
 public:
 	virtual ~Wire() = default;
 	virtual void setEnabled(bool on) = 0;
 	virtual bool enabled() const = 0;
 	virtual void setTokenRequired(bool on) = 0;
-	virtual void setSilenceWindow(int ms) = 0;
 	virtual void setSnapshot(std::string json) = 0;
 	virtual void send(std::string frame) = 0;
 	virtual void setThumbs(std::vector<std::pair<std::string, std::string>> nameAndBytes) = 0;

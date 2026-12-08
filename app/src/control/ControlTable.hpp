@@ -80,11 +80,10 @@ inline constexpr Control kControls[] = {
 	{"tempo_coupled", ControlType::Bool, 1, 0, 0, Web::Write, Keep::Saved, Preset::Out},
 
 	{"record_path", ControlType::String, 0, 0, 0, Web::Read, Keep::Saved, Preset::Out},
-	{"show_ui", ControlType::Bool, 1, 0, 0, Web::Read, Keep::Session, Preset::Out},
+	{"show_card", ControlType::Bool, 1, 0, 0, Web::Read, Keep::Session, Preset::Out},
 	{"show_preview", ControlType::Bool, 1, 0, 0, Web::Read, Keep::Session, Preset::Out},
 	{"preview_window", ControlType::Bool, 0, 0, 0, Web::Read, Keep::Session, Preset::Out},
 	{"show_playheads", ControlType::Bool, 1, 0, 0, Web::Read, Keep::Session, Preset::Out},
-	{"debug_preview_backbuffer", ControlType::Bool, 0, 0, 0, Web::Read, Keep::Session, Preset::Out},
 	{"link_enabled", ControlType::Bool, 0, 0, 0, Web::Read, Keep::Session, Preset::Out},
 	{"link_startstop", ControlType::Bool, 0, 0, 0, Web::Read, Keep::Session, Preset::Out},
 	{"link_playing", ControlType::Bool, 0, 0, 0, Web::Read, Keep::Session, Preset::Out},
@@ -93,10 +92,8 @@ inline constexpr Control kControls[] = {
 	{"videos_folder", ControlType::String, 0, 0, 0, Web::Read, Keep::Saved, Preset::Out},
 	{"file_path", ControlType::String, 0, 0, 0, Web::Read, Keep::Saved, Preset::Out},
 	{"videos_count", ControlType::Int, 0, 0, 0, Web::Read, Keep::Session, Preset::Out},
-	{"ipad_page", ControlType::Bool, 0, 0, 0, Web::Read, Keep::Saved, Preset::Out},
 
 	{"ipad_token", ControlType::Bool, 1, 0, 0, Web::Hidden, Keep::Session, Preset::Out},
-	{"silence_ms", ControlType::Float, 300, 50, 2000, Web::Hidden, Keep::Session, Preset::Out},
 };
 
 inline const Control* findControl(std::string_view name) {

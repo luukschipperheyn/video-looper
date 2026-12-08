@@ -82,34 +82,34 @@ int main() {
 		params.setInt("source_kind", 0);
 		int loads = int(source.loads.size());
 		int cams = int(source.webcams.size());
-		bool show = params.getBool("show_ui");
+		bool show = params.getBool("show_card");
 		Hotkeys hotkeys;
 		KeysDown down;
 		HotkeyHolds levels;
-		down.showUi = true;
+		down.showCard = true;
 		down.sourceNext = true;
 		down.randomVideo = true;
 		levels.overdub = true;
 		levels.cue = true;
 		HotkeyHolds held = hotkeys.frame(instrument, down, levels, true);
-		check(!held.overdub && !held.cue && params.getBool("show_ui") == show && params.getInt("source_kind") == 0 &&
+		check(!held.overdub && !held.cue && params.getBool("show_card") == show && params.getInt("source_kind") == 0 &&
 		          int(source.loads.size()) == loads && int(source.webcams.size()) == cams,
 		      "3. a text field focused changes nothing and both holds stay closed");
 		held = hotkeys.frame(instrument, down, levels, false);
-		check(held.overdub && held.cue && params.getBool("show_ui") == show && params.getInt("source_kind") == 0 &&
+		check(held.overdub && held.cue && params.getBool("show_card") == show && params.getInt("source_kind") == 0 &&
 		          int(source.loads.size()) == loads && int(source.webcams.size()) == cams,
 		      "3. focus gone with those keys still down changes nothing, and the holds are open");
 	}
 
 	{
 		Hotkeys hotkeys;
-		bool show = params.getBool("show_ui");
+		bool show = params.getBool("show_card");
 		KeysDown down;
-		down.showUi = true;
+		down.showCard = true;
 		hotkeys.frame(instrument, down, {}, false);
-		check(params.getBool("show_ui") == !show, "4. U toggles show_ui once");
+		check(params.getBool("show_card") == !show, "4. U toggles show_card once");
 		hotkeys.frame(instrument, down, {}, false);
-		check(params.getBool("show_ui") == !show, "4. U held does not toggle again");
+		check(params.getBool("show_card") == !show, "4. U held does not toggle again");
 
 		down = {};
 		hotkeys.frame(instrument, down, {}, false);

@@ -48,14 +48,13 @@ int main() {
 	params.setFloat("bpm", 173.5f);
 	params.setFloat("read_speed_mult", 2);
 	params.setBool("tempo_coupled", false);
-	params.setBool("ipad_page", true);
 	params.setString("record_path", "/tmp/out.mov");
 	params.setFloat("record_fps", 24);
 	params.setBool("arm_record", true);
 	params.setBool("cue_active", true);
 	params.setBool("record_enabled", true);
 	params.setBool("link_enabled", true);
-	params.setBool("show_ui", false);
+	params.setBool("show_card", false);
 	params.setBool("ipad_token", false);
 	params.setFloat("quantum", 8);
 	FolderList folders;
@@ -79,12 +78,13 @@ int main() {
 	check(text.find("arm_record") == std::string::npos && text.find("cue_active") == std::string::npos &&
 	          text.find("record_enabled") == std::string::npos && text.find("link_enabled") == std::string::npos,
 	      "the file leaves out the Latch, Cue, Export, and Link");
+	check(text.find("show_card") == std::string::npos, "the file leaves out the connect card");
 
 	PerformanceSetup loaded;
 	check(readSetup(file, loaded), "the setup is read back");
 	ParamBus fresh;
 	fresh.setBool("link_enabled", true);
-	fresh.setBool("show_ui", false);
+	fresh.setBool("show_card", false);
 	fresh.setBool("ipad_token", false);
 	fresh.setFloat("quantum", 8);
 	fresh.setBool("arm_record", true);
@@ -114,12 +114,11 @@ int main() {
 	check(near(fresh.getFloat("bpm"), 173.5f) && near(fresh.getFloat("read_speed_mult"), 2.f) &&
 	          !fresh.getBool("tempo_coupled"),
 	      "tempo comes back");
-	check(fresh.getBool("ipad_page"), "the Web interface comes back on");
 	check(fresh.getString("record_path") == "/tmp/out.mov" && near(fresh.getFloat("record_fps"), 24.f),
 	      "the export path and fps come back");
 	check(!fresh.getBool("arm_record") && !fresh.getBool("cue_active") && !fresh.getBool("record_enabled"),
 	      "Latch, Cue, and Export start off");
-	check(fresh.getBool("link_enabled") && !fresh.getBool("show_ui") && !fresh.getBool("ipad_token") &&
+	check(fresh.getBool("link_enabled") && !fresh.getBool("show_card") && !fresh.getBool("ipad_token") &&
 	          near(fresh.getFloat("quantum"), 8.f),
 	      "Mac-only settings stay where they were");
 
@@ -139,6 +138,11 @@ int main() {
 	RestoredFolders added = restoreFolders(disks);
 	check(added.paths.size() == 1 && added.current == (dir / "kept").string(),
 	      "a current folder that is not in the list is still opened");
+
+	std::ofstream(dir / "old.json") << R"({"bpm":131,"ipad_page":false,"folders":[]})";
+	PerformanceSetup old;
+	check(readSetup(dir / "old.json", old) && near(old.values.getFloat("bpm"), 131.f),
+	      "an old file that turned the Web interface off still loads, without that switch");
 
 	PerformanceSetup bad;
 	check(!readSetup(dir / "nope.json", bad), "a missing file is left unread");

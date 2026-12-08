@@ -40,6 +40,7 @@ add_executable(video_looper MACOSX_BUNDLE
   app/src/control/Instrument.cpp
   app/src/setup/VideoPresets.cpp
   app/src/control/Hotkeys.cpp
+  app/src/control/ConnectCard.cpp
   app/src/buffer/RingBuffer.cpp
   app/src/looper/LooperEngine.cpp
   app/src/looper/LoopPlan.cpp
@@ -48,7 +49,8 @@ add_executable(video_looper MACOSX_BUNDLE
   app/src/link/LinkBridge.cpp
   app/src/clock/Clock.hpp
   app/src/ui/ParamBus.cpp
-  app/src/ui/ControlsPanel.cpp
+  app/src/ui/ConnectCardView.cpp
+  app/src/ui/MacMenus.mm
   app/src/io/AVFWebcamSource.mm
   app/src/io/AVFFileSource.mm
   app/src/io/AVFRecorder.mm
@@ -217,6 +219,18 @@ add_executable(hotkey_test
 )
 target_include_directories(hotkey_test PRIVATE app/src)
 
+add_executable(connect_card_test
+  app/tests/connect_card_test.cpp
+  app/src/control/ConnectCard.cpp
+  app/src/control/Instrument.cpp
+  app/src/setup/VideoPresets.cpp
+  app/src/ui/ParamBus.cpp
+  app/src/io/FolderList.cpp
+  app/src/io/SourceLoad.cpp
+  app/src/setup/SetupStore.cpp
+)
+target_include_directories(connect_card_test PRIVATE app/src)
+
 add_executable(source_controller_test
   app/tests/source_controller_test.cpp
   app/src/io/SourceController.cpp
@@ -321,6 +335,7 @@ set(cpp_tests
   picture_choice_test
   instrument_test
   hotkey_test
+  connect_card_test
   source_controller_test
   source_request_test
   export_test
