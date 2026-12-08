@@ -21,6 +21,7 @@
 #include "util/HotReload.hpp"
 #include "ui/ParamBus.hpp"
 #include "ui/ControlsPanel.hpp"
+#include "ui/PrototypeNativeUi.hpp"
 #include "clock/Clock.hpp"
 #include "io/DrawImage.hpp"
 #include "io/VideoSource.hpp"
@@ -293,7 +294,7 @@ int App::run() {
 		live.loadFailure = source.takeLoadFailure();
 		live.loadSwapped = source.loadSwapped();
 		live.exportFailure = exportFailure;
-		live.enabled = params.getBool("ipad_page");
+		live.enabled = true; // PROTOTYPE: the Web interface is always on
 		live.tokenRequired = params.getBool("ipad_token");
 		live.silenceMs = int(params.getFloat("silence_ms"));
 		WebInterface::Step step = web.frame(instrument, live);
@@ -399,10 +400,7 @@ int App::run() {
 		ImGui_ImplOpenGL3_NewFrame();
 		ImGui_ImplGlfw_NewFrame();
 		ImGui::NewFrame();
-		{
-			ControlsPanel panel;
-			panel.draw(params, instrument, link, ring, dt, source, web, folders);
-		}
+		prototypeNativeUi(params, instrument, link, ring, dt, source, web, folders);
 		if (params.getBool("show_playheads")) looper.drawHeadsOverlay(w, h);
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
