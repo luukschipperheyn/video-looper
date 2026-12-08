@@ -60,6 +60,10 @@ _Avoid_: Clip folder, video bank, bank
 The Videos folders prepared before a set, in order. One is current; the others are waiting.
 _Avoid_: Video bank, bank, playlist
 
+**Video preset**:
+The controls saved for one Video: which part of it plays and how, its framing, Source FX, the Overdub, and Program FX. The performer saves it; loading that Video sets those controls, and a Video without one gets their defaults.
+_Avoid_: Video settings, clip preset, scene
+
 **Loop**:
 The repeating sequence of frames the audience sees.
 _Avoid_: Ring, buffer
