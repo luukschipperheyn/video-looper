@@ -24,7 +24,7 @@ Test clips for the File source and folder/commit paths: `~/Movies/video-datasets
 | Min OS | 11.0 (`app/macos/Info.plist`) |
 | GL | OpenGL 4.1 core, forward-compat (`App.cpp` window hints) |
 | Window | GLFW 3.4 (FetchContent), vsync on, default 1280×720 @ 60 refresh hint |
-| UI | Dear ImGui `docking` branch + glfw/opengl3 backends; viewports enabled |
+| UI | macOS menus (AppKit). Dear ImGui `docking` branch + glfw/opengl3 backends draws the connect card and the playheads; viewports off |
 | Video I/O | AVFoundation / CoreMedia (`AVFFileSource`, `AVFWebcamSource`, `AVFRecorder`) — not FFmpeg |
 | Shaders | `SHADER_DIR` compile def → `${CMAKE_SOURCE_DIR}/app/shaders` |
 | Link | Optional `USE_ABLETON_LINK`; default OFF in CMake, ON in `build.sh` via sibling `../link` |
@@ -39,8 +39,10 @@ Build/run commands: see `README.md`. Bundle camera privacy: `NSCameraUsageDescri
 | Path | Role |
 |------|------|
 | `app/src/App.cpp` | GLFW/ImGui lifecycle and main loop orchestration. One call a frame asks Export to take the frame that is due |
+| `app/src/util/TrackingFrames.*` | Runs the frame from a timer while AppKit tracks a menu or a window resize or move, when the main loop is stopped |
 | `app/src/control/ControlTable.hpp` | Every control once: name, type, default, range, whether the Web interface sees or sets it, whether it is saved, whether it is in a Video preset |
 | `app/src/control/Instrument.*` | Carries out what a performer asks for from any surface: set a control (clamped), Panic, Prev/Next/random Video, load, Dub, choose a folder or the webcam, Save preset, Forget. It records `SourceStatus` into the controls. `SourcePort` is what it asks of the Source |
+| `app/src/control/ConnectCard.*` | One frame of the connect card rule: the first time the Web interface has a client after launch, it asks the Instrument to turn `show_card` off, once. Tested in `app/tests/connect_card_test.cpp` |
 | `app/src/control/Hotkeys.*` | One frame of the keys that are down, and whether a text field has focus. A rising key asks the Instrument for a change. Returns the Overdub hold and the Cue hold |
 | `app/src/ui/ParamBus.*` | The current value of every control; a fresh bus holds the table's defaults |
 | `app/src/looper/OverdubGate.*` | Decides per frame whether the Loop is written, with which image, blend mode and opacity: holds, ADSR, release tail, Erase, Cue, Commit bypass. Pure |
@@ -59,12 +61,13 @@ Build/run commands: see `README.md`. Bundle camera privacy: `NSCameraUsageDescri
 | `app/src/gl/FxPipeline.*` | Feedback / Diff / Chroma / Kaleido / Blur / Repeat / Grid; one pipeline on the Program, one on the Source; ping-pong targets; each owns its quad. The Source FX stamp is the placement the picture path used for the framed Source |
 | `app/src/gl/Shader.*`, `FullscreenQuad.*`, `util/GlUtils.hpp` | GL helpers |
 | `app/src/remote/WebInterface.*` | The Web interface. Once a frame, App gives it the Instrument and this frame's live state. It carries out the messages, Panic, the snapshot and the catalog, rejects, a load failure that stays until the Source recovers, the thumbnails, and the usage log, and gives back the pad holds |
-| `app/src/remote/RemoteSession.*` | The HTTP and WebSocket adapter under that call: the page, the token, framing, the pad holds, and the silence window. `MemoryWire` is the same adapter in memory, for tests |
+| `app/src/remote/RemoteSession.*` | The HTTP and WebSocket adapter under that call: the page, the token, framing, the pad holds, and the silence window (300 ms). `MemoryWire` is the same adapter in memory, for tests |
 | `app/src/remote/RemoteApply.*` | The snapshot and reject text the Web interface sends |
 | `app/web/page_state.js` | Control state for the Web interface. Finger, value, frame, reject, and link loss. Tested in `app/tests/page_state_test.js` |
 | `app/src/setup/SetupStore.*` | Performance setup (the controls the table marks Saved, plus the Folder list) saved when a control settles and restored at launch |
 | `app/src/setup/VideoPresets.*` | Video presets: the preset controls per Video, keyed by filename and size, in `video-presets.json`. Saved on Save preset, removed on Forget |
-| `app/src/ui/ControlsPanel.*` | ImGui **Live** + **Settings** tabs; every change goes through the Instrument |
+| `app/src/ui/MacMenus.*` | The Looper, Link, and Display menus in the macOS menu bar. Every change goes through the Instrument |
+| `app/src/ui/ConnectCardView.*` | Draws the connect card with ImGui |
 | `app/src/clock/Clock.hpp` | Local beat accumulator from BPM × dt |
 | `app/src/link/LinkBridge.*` | Real Ableton Link when `USE_ABLETON_LINK`; else local stub |
 | `app/src/util/HotReload.*` | mtime watches for shader reload |
@@ -75,7 +78,7 @@ Build/run commands: see `README.md`. Bundle camera privacy: `NSCameraUsageDescri
 
 ## Main-loop stages
 
-Order inside `App::run`’s `while`, each frame:
+Order inside `App::run`’s `while`, each frame. The frame keeps running while a menu is open or the window is being resized: `TrackingFrames` runs it from a timer about 60 times a second.
 
 1. **Poll** GLFW events  
 2. **Hotkeys** (see UI + hotkeys). They run from the keys that are down. ImGui `WantCaptureKeyboard` means a text field has focus, and then no hotkey fires and Space and C do not open the Overdub gate or Cue  
@@ -84,14 +87,14 @@ Order inside `App::run`’s `while`, each frame:
 5. **Hot-reload** — `reloadShaders` polls the watches once. Every program that uses a changed shader reloads, including both FX pipelines  
 6. **`source.tick`, then `Instrument::record`** — a swap lands in the controls. The tick uploads a webcam or Video frame into the Compositor's picture texture; the `Compositor` then draws Shader, Black, or the placed picture as the framed Source  
 7. **Clock / Link** — tempo → `readFps` (optionally coupled to BPM)  
-8. **Web interface, then the Overdub gate** — `WebInterface::frame` takes the Instrument and this frame's live state and gives back the pad holds. The live state carries the previous frame's loop fraction, envelope, and gate flags, the Folder list, a new load failure, the Export failure, and thumbnails that just finished. `OverdubGate::step` takes those holds and returns this frame's write: overdub or not, opacity, image, blend mode, Cue  
+8. **Web interface, connect card, then the Overdub gate** — the first `WebInterface::frame` opens the server. `WebInterface::frame` takes the Instrument and this frame's live state and gives back the pad holds. The live state carries the previous frame's loop fraction, envelope, and gate flags, the Folder list, a new load failure, the Export failure, and thumbnails that just finished. `ConnectCard::frame` takes the client count. `OverdubGate::step` takes those holds and returns this frame's write: overdub or not, opacity, image, blend mode, Cue  
 9. **`looper.step`** — one call advances the read head, plans every back-bank fill and any swap, then does the texture work. Cue is decided here: the plan writes nothing and does not swap. The picture's textures are the front bank from before a swap  
 10. **Pictures** — `choosePictures` names the window, the preview, and Export. The picture path keeps the Program (Program FX when it is on, otherwise the Loop) and the Audition. While idle the Audition is at the record opacity, so the preview shows the Source over the Loop. While cueing or overdubbing, including Bake FX, the Audition is at the write opacity  
 11. **Present** — the window asks for the Audition while cueing or overdubbing, including Bake FX, and for the Program otherwise, scaled to fit  
 12. **Export** — `Export::frame` sees the control. A rising edge starts the writer. A falling edge stops it. A failed start asks the Instrument to turn Export off and keeps a reason. While it is on, a due frame asks the picture path for the named image (BGRA, top row first) and appends it at `record_fps`. A writer that is not ready drops that frame and returns  
-13. **Inset and second window** — each asks for the Audition, scaled to fit. The debug toggle shows the back-bank slot in the inset instead  
-14. **ImGui** ControlsPanel + optional playhead overlay  
-15. **Swap** buffers (+ ImGui viewports)
+13. **Inset and second window** — each asks for the Audition, scaled to fit  
+14. **ImGui** connect card (`show_card`) + optional playhead overlay  
+15. **Swap** buffers
 
 Ring size is fixed at **120** frames at **1280×720** (`initFrame(kLoopWidth, kLoopHeight, ...)`, constants in `LoopFrame.hpp`). The window only scales that image.
 
@@ -109,12 +112,12 @@ Ring size is fixed at **120** frames at **1280×720** (`initFrame(kLoopWidth, kL
 | Webcam (3) | `AVFWebcamSource` by `webcam_index` |
 | Draw (4) | The picture from the Web interface canvas, stretched over the loop frame |
 
-File and webcam frames are drawn into the Source, then that image is what an Overdub writes. **Preserve aspect** (`video_aspect`, default on) fits them with contain: the image fills the loop's width or its height. Off stretches them to the loop frame first. **Black bars** (`video_bars`, default on) paints the unused side black; off leaves it transparent, so the Loop shows through and an Overdub does not paint it. The Web interface Source trackpad drags with one finger, a mouse button, or a trackpad click to translate. A pinch moves by the midpoint and scales and rotates (`video_tx`, `video_ty`, `video_sx`, `video_sy`, `video_rot`, identity at 0, 0, 1, 1, 0). With Preserve aspect on, a pinch scales both axes together. A trackpad pinch does the same. Safari reports the center, the scale, and clockwise rotation, so the center moves the Source. Chromium and Firefox report that pinch as a wheel event with the ctrl key set, which carries the scale. A wheel without the ctrl key does not scale or rotate. The page itself stays at scale 1: a pinch anywhere and a double tap do not zoom the page. Alt-drag scales: dragging up by the frame height doubles it, and with Preserve aspect off a sideways drag scales width the same way. Shift-drag or the right button rotates: a drag across the frame width is half a turn, and dragging right turns the image clockwise. Shader, Black, and Draw ignore the transform and fill the loop frame. The switches are on the Mac Source section and the Web interface Source section.
+File and webcam frames are drawn into the Source, then that image is what an Overdub writes. **Preserve aspect** (`video_aspect`, default on) fits them with contain: the image fills the loop's width or its height. Off stretches them to the loop frame first. **Black bars** (`video_bars`, default on) paints the unused side black; off leaves it transparent, so the Loop shows through and an Overdub does not paint it. The Web interface Source trackpad drags with one finger, a mouse button, or a trackpad click to translate. A pinch moves by the midpoint and scales and rotates (`video_tx`, `video_ty`, `video_sx`, `video_sy`, `video_rot`, identity at 0, 0, 1, 1, 0). With Preserve aspect on, a pinch scales both axes together. A trackpad pinch does the same. Safari reports the center, the scale, and clockwise rotation, so the center moves the Source. Chromium and Firefox report that pinch as a wheel event with the ctrl key set, which carries the scale. A wheel without the ctrl key does not scale or rotate. The page itself stays at scale 1: a pinch anywhere and a double tap do not zoom the page. Alt-drag scales: dragging up by the frame height doubles it, and with Preserve aspect off a sideways drag scales width the same way. Shift-drag or the right button rotates: a drag across the frame width is half a turn, and dragging right turns the image clockwise. Shader, Black, and Draw ignore the transform and fill the loop frame. The switches are on the Web interface Source section.
 
 **Videos folder**:
 
-- The Folder list holds every Videos folder and the Videos captured when that folder was added. Mac Choose Folder, the Videos Folder field, and Add Folder each scan the folder once for `.mp4`, `.mov`, `.m4v`, `.mkv`, and `.avi`, add it, and make it current. Choosing a folder already on the list uses those stored Videos. The frame loop publishes their filenames. A load, a Dub, and a primed page take paths from that list.
-- `V` / “Load Random File” picks a Video from the current Videos folder and loads it as the Source, the same way Prev and Next do. It does not Commit.
+- The Folder list holds every Videos folder and the Videos captured when that folder was added. Add Videos Folder… in the Looper menu and setting `videos_folder` each scan the folder once for `.mp4`, `.mov`, `.m4v`, `.mkv`, and `.avi`, add it, and make it current. Choosing a folder already on the list uses those stored Videos. The frame loop publishes their filenames. A load, a Dub, and a primed page take paths from that list.
+- `V` picks a Video from the current Videos folder and loads it as the Source, the same way Prev and Next do. It does not Commit.
 - Prev and Next step through the Videos on the current Videos folder and load immediately.
 
 **Web interface** (`app/web/index.html`): The app serves this one page. The socket adapter inlines `app/web/gestures.js` at `/*GESTURES*/` and `app/web/page_state.js` at `/*PAGE_STATE*/`, and replaces `/*CONTROL_SCHEMA*/` with the control schema. ADR-0001 keeps the page as one file the server sends, with those scripts inlined. The protocol stays independent of the client.
@@ -191,7 +194,7 @@ Program params: `fx_param1/2/3`. Source params: `source_fx_param1/2/3`. Source F
 
 ## Export
 
-Separate from an Overdub, which writes into the Loop. `Export` owns on, off, a failed start, and the frame cadence. The Mac controls and the Web interface turn it on and off through the Instrument. The Instrument refuses Export with no path (`no export path`). `Export` does not check the path again.
+Separate from an Overdub, which writes into the Loop. `Export` owns on, off, a failed start, and the frame cadence. The Web interface turns it on and off through the Instrument. Export To… in the Looper menu sets the path. The Instrument refuses Export with no path (`no export path`). `Export` does not check the path again.
 
 - A rising edge starts the `Recorder` at the Loop's resolution (1280×720) and at `record_fps`. `AVFRecorder` writes H.264 in a QuickTime `.mov`, the same format as before
 - A failed start asks the Instrument to turn Export off. The reason `could not start` stays on `Export::failure` and the snapshot field `export_error`. The Web interface shows that reason beside Export, the same way it shows a Source load failure from `source_error`
@@ -203,17 +206,23 @@ Separate from an Overdub, which writes into the Loop. `Export` owns on, off, a f
 
 ## UI + hotkeys
 
-**ImGui window** `Controls` — tabs Live / Settings (`ControlsPanel.cpp`). Hidden when `show_ui` false.
+The Web interface is where the instrument is played. The Mac has only what a browser on the iPad cannot do (ADR-0004), in three macOS menus (`MacMenus.mm`). Every item that changes the instrument asks the Instrument. Info items are greyed and show the current state when the menu opens.
 
-**Live:** disk recording; Arm Record / Cue; Source (+ file folder/commit/run mode/loop range); Blending; ADSR; FX; FPS readout.
+- **Looper**: iPad status, Copy Web interface URL ⇧⌘C, Show Connect Card ⌘K, Require URL Token, Add Videos Folder… ⌘O, Videos Folder (the Folder list, the current one checked), Open Video… ⇧⌘O, Export To… ⇧⌘E, and the Export file.
+- **Link**: Ableton Link ⌘L, the peer count, Start/Stop Sync, Quantum 1 / 2 / 4 / 8 / 16.
+- **Display**: Preview in a Corner ⌘P, Preview Size Small / Medium / Large (`preview_scale` 0.2 / 0.3 / 0.45), Preview in Its Own Window, Playheads.
 
-**Settings:** UI/preview options; Ableton Link + peers; BPM/quantum/tempo couple/read speed; debug bank letters + Link SDK compiled-in flag.
+The iPad status in the Looper menu says "Web interface could not start" when the server is not listening.
+
+**Web interface server**: always on. The first frame opens it. A failed start is not tried again.
+
+**Connect card** (`show_card`, starts on): sits in the middle of the Program. It shows the Web interface QR code, its URL, and "Scan with the iPad to play". When the server did not start, it shows "Web interface could not start" instead. The first time a client connects after launch, the app turns the card off, once. A disconnect does not bring it back. U and ⌘K show or hide it. Nothing else is drawn on the Program except the playheads.
 
 ### Hotkeys
 
 | Key | Action |
 |-----|--------|
-| `U` | Toggle `show_ui` |
+| `U` | Show or hide the connect card (`show_card`) |
 | `1`–`9`, `0` | `record_blend_opacity` = 0.1…0.9, 1.0 |
 | `-` / `=` | Equal cycles Shader, File, Black, Webcam and stops there. Draw stays out of that cycle. Minus steps back through that cycle, and while Draw is the Source it returns to Black. Both stops are `Instrument::stepSourceKind`. |
 | `[` / `]` | Prev/next `record_blend_mode` (0–11) |
@@ -226,13 +235,13 @@ Separate from an Overdub, which writes into the Loop. `Export` owns on, off, a f
 
 ## Controls
 
-`app/src/control/ControlTable.hpp` lists every control once: name, type, default, range, whether the Web interface sees it (`Web::Hidden` / `Read` / `Write`), whether it is in the saved setup (`Keep::Session` / `Saved` / `StartsOff`), and whether it is in a Video preset (`Preset::In` / `Out`). A fresh `ParamBus` holds those defaults, so getters take no fallback. The schema the page reads, the snapshot, the saved setup's fields, and the Mac sliders' ranges all come from the table. To add a control, add its row. The snapshot also carries `loop_w` and `loop_h`, the Loop's resolution, and the page takes its aspect from those.
+`app/src/control/ControlTable.hpp` lists every control once: name, type, default, range, whether the Web interface sees it (`Web::Hidden` / `Read` / `Write`), whether it is in the saved setup (`Keep::Session` / `Saved` / `StartsOff`), and whether it is in a Video preset (`Preset::In` / `Out`). A fresh `ParamBus` holds those defaults, so getters take no fallback. The schema the page reads, the snapshot, and the saved setup's fields all come from the table. To add a control, add its row. The snapshot also carries `loop_w` and `loop_h`, the Loop's resolution, and the page takes its aspect from those.
 
-A change from the Mac controls, a hotkey, or the Web interface goes through `Instrument`, which clamps numbers to the table's range and does what follows from the change: Preserve aspect copies scale x onto scale y, choosing Shader, Black, or Draw asks the Source to show that, choosing a Video loads `file_path` when one is set, editing `file_path` loads that Video, every Video load asks for that Video's own loop range, choosing the webcam or its index starts a webcam load, loop and pause and the loop range are sent as playback, a new tempo goes to Link when Link is on, Export with no path is refused. When a load swaps in, `Instrument::record` writes the Source kind, the Video path, and the webcam index, and a Video sets its preset controls (see Video presets). The Web interface adds the read-only check. Commit state is not a control; `SourceController::committing()` reports it.
+A change from the Mac menus, a hotkey, or the Web interface goes through `Instrument`, which clamps numbers to the table's range and does what follows from the change: Preserve aspect copies scale x onto scale y, choosing Shader, Black, or Draw asks the Source to show that, choosing a Video loads `file_path` when one is set, editing `file_path` loads that Video, every Video load asks for that Video's own loop range, choosing the webcam or its index starts a webcam load, loop and pause and the loop range are sent as playback, a new tempo goes to Link when Link is on, Export with no path is refused. When a load swaps in, `Instrument::record` writes the Source kind, the Video path, and the webcam index, and a Video sets its preset controls (see Video presets). The Web interface adds the read-only check. Commit state is not a control; `SourceController::committing()` reports it.
 
 ## Saved setup
 
-`~/Library/Application Support/video-looper/setup.json` is written 0.2 s after the setup stops changing, and again on quit. Launch applies it after the defaults, so a missing or broken file leaves the defaults. Launch restore of a Video, webcam, Shader, Black, or Draw is `Instrument::restoreSource`. Restored fields: blend, opacity, blend gain, envelope, FX, Source FX, Source kind and transform, black bars, preserve aspect, webcam, video loop / pause / run mode / loop range, current Video, Folder list, tempo, whether the Web interface is on, export path and export fps. A Commit plays its Video once and does not change video loop or pause. Latch, latched Cue, and Export start off (`Keep::StartsOff` in the control table). Link, the preview window, playheads, Mac UI visibility, the URL token, and the window are not in the file. A folder that cannot be read is dropped. If the current Video cannot be opened, the Source stays a Video, nothing is loaded, and the Web interface keeps the load failure on its snapshot. The Loop's frames are not restored (ADR-0003). A restored Video's first frame is the start of its saved loop range. Video presets are in `video-presets.json`, not in this file. At launch this file's values win over the current Video's preset.
+`~/Library/Application Support/video-looper/setup.json` is written 0.2 s after the setup stops changing, and again on quit. Launch applies it after the defaults, so a missing or broken file leaves the defaults. Launch restore of a Video, webcam, Shader, Black, or Draw is `Instrument::restoreSource`. Restored fields: blend, opacity, blend gain, envelope, FX, Source FX, Source kind and transform, black bars, preserve aspect, webcam, video loop / pause / run mode / loop range, current Video, Folder list, tempo, export path and export fps. A Commit plays its Video once and does not change video loop or pause. Latch, latched Cue, and Export start off (`Keep::StartsOff` in the control table). Link, the preview window, playheads, the connect card, the URL token, and the window are not in the file. A key the table does not list, such as an old `ipad_page`, is ignored. A folder that cannot be read is dropped. If the current Video cannot be opened, the Source stays a Video, nothing is loaded, and the Web interface keeps the load failure on its snapshot. The Loop's frames are not restored (ADR-0003). A restored Video's first frame is the start of its saved loop range. Video presets are in `video-presets.json`, not in this file. At launch this file's values win over the current Video's preset.
 
 `web-use.jsonl` in that same folder is an append-only record of Web interface gestures, one JSON object per line: `at` (UTC), `e` (`set`, `hold`, `release`, `open`, `close`, `chain`, `tap`, `act`), `name`, and `v` when the gesture has a value. A fader, blend swipe, transform, or envelope drag is one `set` when the finger lifts, with the value it landed on. A trackpad pinch is one `set` when the gesture ends. A held Overdub gate, Erase, or Cue is one `hold` and one `release`, not the repeats that keep the pad down. Opening the ADSR/opacity layer or Setup is `open` / `close`. The file keeps its newest lines once it passes 4 MB. It is not restored into the instrument and it is not sent off the Mac.
 
@@ -241,7 +250,7 @@ A change from the Mac controls, a hotkey, or the Web interface goes through `Ins
 A Video preset is the controls the table marks `Preset::In`, saved for one Video:
 
 - **In:** the loop range, loop, pause, Free/Trigger, the framing (translate, scale, rotate, Preserve aspect, Black bars), Source FX, blend gain, the Overdub blend mode, opacity, and ADSR, Program FX, and Bake FX.
-- **Out:** tempo, read speed, the Source kind, the webcam, Export, the Folder list, and the Web interface switch.
+- **Out:** tempo, read speed, the Source kind, the webcam, Export, and the Folder list.
 
 `~/Library/Application Support/video-looper/video-presets.json` holds them, keyed by the Video's filename and its size in bytes. The same file in two folders shares a preset, and a copied folder keeps its presets. Save preset and Forget write the file at once. A missing file, or one that is not JSON, means no presets; the first write moves a broken file aside to `video-presets.json.broken`. A bad entry or control in the file is skipped. A Video's size is read again on Save preset, Forget, a swap in, and choosing a folder. Nothing is saved automatically.
 
@@ -285,7 +294,7 @@ Confirmed unintentional by the owner. Fix rather than preserve.
 4. **Loop resolution** — 1280×720, set at startup and unchanged for the set (ADR-0002). Resizing, moving, or fullscreening the window scales the Program, the inset, and the second window to fit. It does not rebuild the ring or stop Export.  
 5. **Read interpolation** — present mixes `idx0`/`idx1` with `gain_mix`; write path uses integer slot indices.  
 6. **FX present vs commit** — Program FX is kept in the Program image each frame. The window shows the Program when not cueing or overdubbing. Bake FX writes the previous Program image into the loop. Source FX is on the framed Source before the Audition and an Overdub.  
-7. **Preview vs main** — the window asks for the Audition while cueing or overdubbing, and for the Program otherwise. The inset and the second window ask for the Audition: at the record opacity while idle, and at the write opacity while cueing or overdubbing. The debug toggle shows the back-bank slot in the inset instead.
+7. **Preview vs main** — the window asks for the Audition while cueing or overdubbing, and for the Program otherwise. The inset and the second window ask for the Audition: at the record opacity while idle, and at the write opacity while cueing or overdubbing.
 
 ---
 
@@ -302,7 +311,7 @@ Confirmed unintentional by the owner. Fix rather than preserve.
 | Source, Audition, Program, and which image is asked for | `app/src/gl/Compositor.cpp`, `app/src/gl/PictureChoice.cpp` |
 | Applying that plan to the banks | `app/src/looper/LooperEngine.cpp` |
 | Dual-bank storage | `app/src/buffer/RingBuffer.cpp` |
-| Live UI | `app/src/ui/ControlsPanel.cpp` |
+| Mac menus | `app/src/ui/MacMenus.mm` |
 | Saved setup | `app/src/setup/SetupStore.cpp` |
 | Sources / commit | `app/src/io/SourceController.cpp` |
 | FX modes | `app/src/gl/FxPipeline.cpp` |
