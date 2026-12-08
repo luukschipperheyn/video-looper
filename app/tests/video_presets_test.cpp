@@ -36,12 +36,13 @@ int main() {
 		values.setInt("record_blend_mode", 7);
 		values.setBool("fx_enabled", true);
 		values.setFloat("bpm", 90);
-		check(presets.save("/v/a.mov", values), "2. a Video with a size is saved");
+		check(presets.save("/v/a.mov", values) == PresetWrite::Written, "2. a Video with a size is saved");
 		check(std::filesystem::exists(file), "2. saving writes the file at once");
 		ParamBus other;
 		other.setFloat("video_tx", -1.5f);
 		presets.save("/v/b \"q\".mov", other);
-		check(!presets.save("/v/gone.mov", values), "2. a Video whose size cannot be read is not saved");
+		check(presets.save("/v/gone.mov", values) == PresetWrite::NoVideo,
+		      "2. a Video whose size cannot be read is not saved");
 	}
 	{
 		VideoPresets presets(file, size);
@@ -54,8 +55,10 @@ int main() {
 		check(b && b->getFloat("video_tx") == -1.5f, "3. a filename with quotes comes back");
 		check(presets.find("/w/a.mov") == a, "4. the same filename and size in another folder shares the preset");
 		check(!presets.find("/x/a.mov"), "4. the same filename with another size has none");
-		check(presets.forget("/w/a.mov") && !presets.find("/v/a.mov"), "5. Forget removes the preset");
-		check(!presets.forget("/v/a.mov"), "5. forgetting a Video without a preset changes nothing");
+		check(presets.forget("/w/a.mov") == PresetWrite::Written && !presets.find("/v/a.mov"),
+		      "5. Forget removes the preset");
+		check(presets.forget("/v/a.mov") == PresetWrite::Unchanged,
+		      "5. forgetting a Video without a preset changes nothing");
 	}
 	{
 		VideoPresets presets(file, size);
@@ -91,8 +94,22 @@ int main() {
 	{
 		VideoPresets memory({}, size);
 		ParamBus values;
-		check(memory.save("/v/a.mov", values) && memory.find("/v/a.mov"),
+		check(memory.save("/v/a.mov", values) == PresetWrite::Written && memory.find("/v/a.mov"),
 		      "7. a store with no file keeps presets in memory");
+	}
+
+	{
+		auto locked = dir / "locked";
+		std::filesystem::create_directories(locked);
+		VideoPresets presets(locked / "video-presets.json", size);
+		ParamBus values;
+		presets.save("/v/a.mov", values);
+		std::filesystem::permissions(locked, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec);
+		check(presets.save("/v/b \"q\".mov", values) == PresetWrite::Failed && !presets.find("/v/b \"q\".mov"),
+		      "9. a save that does not reach the file reports it and keeps no preset");
+		check(presets.forget("/v/a.mov") == PresetWrite::Failed && presets.find("/v/a.mov"),
+		      "9. a Forget that does not reach the file reports it and keeps the preset");
+		std::filesystem::permissions(locked, std::filesystem::perms::owner_all);
 	}
 
 	std::filesystem::remove_all(dir);

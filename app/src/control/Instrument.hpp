@@ -97,10 +97,11 @@ public:
 	void restoreSource();
 
 	// Stores the preset controls for the current Video. Refused with "not a video" unless the Source is a Video
-	// with a path, and with "no such video" when its file cannot be read.
+	// with a path, with "no such video" when its file cannot be read, and with "could not save" when the
+	// presets file cannot be written.
 	Outcome savePreset();
 	// Removes the current Video's preset; the controls stay. Refused with "not a video" unless the Source is a
-	// Video with a path.
+	// Video with a path, and with "could not save" when the presets file cannot be written.
 	Outcome forgetPreset();
 	// True when the current Video has a preset.
 	bool presetSaved() const;

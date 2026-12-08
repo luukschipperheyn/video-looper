@@ -91,33 +91,41 @@ const ParamBus* VideoPresets::find(const std::string& path) const {
 	return it == presets.end() ? nullptr : &it->second;
 }
 
-bool VideoPresets::save(const std::string& path, const ParamBus& values) {
+PresetWrite VideoPresets::save(const std::string& path, const ParamBus& values) {
 	std::optional<Key> key = keyOf(path);
-	if (!key) return false;
+	if (!key) return PresetWrite::NoVideo;
 	ParamBus kept;
 	for (const Control& c : kControls)
 		if (inPreset(c)) copyControl(c, values, kept);
+	std::map<Key, ParamBus> before = presets;
 	presets[*key] = std::move(kept);
-	write();
-	return true;
+	if (write()) return PresetWrite::Written;
+	presets = std::move(before);
+	return PresetWrite::Failed;
 }
 
-bool VideoPresets::forget(const std::string& path) {
+PresetWrite VideoPresets::forget(const std::string& path) {
 	std::optional<Key> key = keyOf(path);
-	if (!key || !presets.erase(*key)) return false;
-	write();
-	return true;
+	if (!key) return PresetWrite::NoVideo;
+	auto it = presets.find(*key);
+	if (it == presets.end()) return PresetWrite::Unchanged;
+	ParamBus removed = std::move(it->second);
+	presets.erase(it);
+	if (write()) return PresetWrite::Written;
+	presets[*key] = std::move(removed);
+	return PresetWrite::Failed;
 }
 
-void VideoPresets::write() {
-	if (file.empty()) return;
+bool VideoPresets::write() {
+	if (file.empty()) return true;
 	if (broken) {
 		// Keep the file that did not parse for the performer to repair, instead of writing over it.
 		std::error_code ec;
 		std::filesystem::path aside = file;
 		aside += ".broken";
 		std::filesystem::rename(file, aside, ec);
-		if (!ec) broken = false;
+		if (ec) return false;
+		broken = false;
 	}
 	std::string out = "{\"videos\":[";
 	bool first = true;
@@ -135,5 +143,5 @@ void VideoPresets::write() {
 		out += "}}";
 	}
 	out += "\n]}\n";
-	writeTextFile(file, out);
+	return writeTextFile(file, out);
 }

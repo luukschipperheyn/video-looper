@@ -15,6 +15,9 @@
 using FileSize = std::function<std::optional<std::uintmax_t>(const std::string& path)>;
 std::optional<std::uintmax_t> fileSizeOnDisk(const std::string& path);
 
+// What a save or Forget did to the presets.
+enum class PresetWrite { Written, Unchanged, NoVideo, Failed };
+
 // The Video presets: the controls the control table marks Preset::In, saved per Video. A Video is known by its
 // filename and its size in bytes, so the same file in two folders shares a preset and a copied folder keeps its
 // presets.
@@ -27,16 +30,17 @@ public:
 
 	// The preset of the Video at path, or null. Only its preset controls count; the others hold their defaults.
 	const ParamBus* find(const std::string& path) const;
-	// Stores the preset controls in values for the Video at path, and writes the file. False when the Video's
-	// size cannot be read.
-	bool save(const std::string& path, const ParamBus& values);
-	// Removes the Video's preset and writes the file. False when it had none.
-	bool forget(const std::string& path);
+	// Stores the preset controls in values for the Video at path, and writes the file. NoVideo when the Video's
+	// size cannot be read. Failed when the file cannot be written; the presets then stay as they were.
+	PresetWrite save(const std::string& path, const ParamBus& values);
+	// Removes the Video's preset and writes the file. Unchanged when it had none. Failed as for save.
+	PresetWrite forget(const std::string& path);
 
 private:
 	using Key = std::pair<std::string, std::uintmax_t>;
 	std::optional<Key> keyOf(const std::string& path) const;
-	void write();
+	// False when the file is not written.
+	bool write();
 
 	std::filesystem::path file;
 	FileSize size;

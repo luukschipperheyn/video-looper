@@ -382,6 +382,26 @@ int main() {
 		      "23. loading the Video again sets its preset");
 	}
 
+	{
+		ParamBus params;
+		FakeSource source;
+		FolderList folders;
+		auto dir = std::filesystem::temp_directory_path() / "video-looper-instrument-presets";
+		std::filesystem::remove_all(dir);
+		std::filesystem::create_directories(dir);
+		std::ofstream(dir / "not-a-folder") << "x";
+		VideoPresets presets(dir / "not-a-folder" / "video-presets.json",
+		                     [](const std::string&) -> std::optional<std::uintmax_t> { return 10; });
+		Instrument instrument(params, source, folders, presets, {});
+		instrument.loadVideo("/v/a.mov");
+		instrument.record({SourceKind::File, "/v/a.mov", 0, true});
+		Outcome unsaved = instrument.savePreset();
+		check(!unsaved.ok && unsaved.topic == "preset" && unsaved.reason == "could not save" &&
+		          !instrument.presetSaved(),
+		      "24. Save preset is refused when the preset does not reach the file");
+		std::filesystem::remove_all(dir);
+	}
+
 	std::printf("%s (%d failures)\n", failures ? "FAILED" : "ALL PASSED", failures);
 	return failures ? 1 : 0;
 }

@@ -258,7 +258,9 @@ void Instrument::restoreSource() {
 Outcome Instrument::savePreset() {
 	std::string path = currentVideo();
 	if (path.empty()) return refused("preset", "not a video");
-	if (!presets.save(path, params)) return refused("preset", "no such video");
+	PresetWrite saved = presets.save(path, params);
+	if (saved == PresetWrite::NoVideo) return refused("preset", "no such video");
+	if (saved == PresetWrite::Failed) return refused("preset", "could not save");
 	primePage(pageNames);
 	return {};
 }
@@ -266,7 +268,9 @@ Outcome Instrument::savePreset() {
 Outcome Instrument::forgetPreset() {
 	std::string path = currentVideo();
 	if (path.empty()) return refused("preset", "not a video");
-	if (presets.forget(path)) primePage(pageNames);
+	PresetWrite forgot = presets.forget(path);
+	if (forgot == PresetWrite::Failed) return refused("preset", "could not save");
+	if (forgot == PresetWrite::Written) primePage(pageNames);
 	return {};
 }
 
