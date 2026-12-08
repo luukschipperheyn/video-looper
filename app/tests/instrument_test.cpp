@@ -2,12 +2,14 @@
 #include "control/Instrument.hpp"
 #include "io/FolderList.hpp"
 #include "setup/SetupStore.hpp"
+#include "setup/VideoPresets.hpp"
 #include "ui/ParamBus.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -28,20 +30,30 @@ struct Loaded {
 struct FakeSource : SourcePort {
 	std::vector<Loaded> loads;
 	std::vector<Loaded> dubs;
+	std::vector<Loaded> primed;
+	std::vector<Loaded> playback;
 	std::vector<std::string> page;
 	std::vector<int> webcams;
+	SourceStatus live;
 	void loadVideo(const std::string& path, float start, float length) override {
 		loads.push_back({path, start, length});
 	}
 	void queueDub(const std::string& path, float start, float length) override {
 		dubs.push_back({path, start, length});
 	}
-	void primePage(const std::vector<std::string>& paths, float, float) override { page = paths; }
+	void primePage(const std::vector<PageVideo>& videos) override {
+		page.clear();
+		primed.clear();
+		for (const PageVideo& v : videos) {
+			page.push_back(v.path);
+			primed.push_back({v.path, v.loopStart, v.loopLength});
+		}
+	}
 	void loadWebcam(int index) override { webcams.push_back(index); }
 	void choose(SourceKind) override {}
-	void setPlayback(bool, bool, float, float) override {}
+	void setPlayback(bool, bool, float start, float length) override { playback.push_back({"", start, length}); }
 	void restartFileAtLoopStart() override {}
-	SourceStatus status() const override { return {}; }
+	SourceStatus status() const override { return live; }
 };
 
 int main() {
@@ -76,8 +88,9 @@ int main() {
 	ParamBus params;
 	FakeSource source;
 	FolderList folders;
+	VideoPresets noPresets;
 	float linkTempo = -1.0f;
-	Instrument instrument(params, source, folders, [&](float bpm) { linkTempo = bpm; });
+	Instrument instrument(params, source, folders, noPresets, [&](float bpm) { linkTempo = bpm; });
 
 	check(instrument.setNumber("bpm", 999).ok && params.getFloat("bpm") == 240.0f,
 	      "2. a number is clamped to its range");
@@ -134,9 +147,9 @@ int main() {
 	instrument.setNumber("file_loop_length", 0.5);
 	params.setString("file_path", "/v/a.mov");
 	instrument.nextVideo();
-	check(source.loads.size() == 1 && source.loads[0].path == "/v/b.mov" && source.loads[0].start == 0.25f &&
-	          source.loads[0].length == 0.5f,
-	      "8. Next loads the following Video at the loop range");
+	check(source.loads.size() == 1 && source.loads[0].path == "/v/b.mov" && source.loads[0].start == 0.0f &&
+	          source.loads[0].length == 1.0f,
+	      "8. Next loads the following Video at its own range, the defaults without a preset");
 	instrument.prevVideo();
 	check(source.loads.back().path == "/v/c.mov", "8. Prev wraps to the last Video");
 	instrument.randomVideo();
@@ -148,7 +161,7 @@ int main() {
 	check(!missing.ok && missing.topic == "source" && missing.reason == "no such video" && source.loads.size() == 4,
 	      "8. an unknown filename is refused and nothing loads");
 	check(instrument.dubVideoNamed("b.mov").ok && source.dubs.size() == 1 && source.dubs[0].path == "/v/b.mov" &&
-	          source.dubs[0].start == 0.25f && source.loads.size() == 4,
+	          source.dubs[0].start == 0.0f && source.loads.size() == 4,
 	      "9. Dub asks the Source to Commit that Video");
 	check(!instrument.dubVideoNamed("zzz.mov").ok && source.dubs.size() == 1,
 	      "9. a Dub of an unknown filename is refused");
@@ -158,7 +171,7 @@ int main() {
 
 	FakeSource empty;
 	FolderList none;
-	Instrument bare(params, empty, none, {});
+	Instrument bare(params, empty, none, noPresets, {});
 	bare.nextVideo();
 	bare.randomVideo();
 	check(empty.loads.empty(), "10. with no Videos, Next and random do nothing");
@@ -193,8 +206,7 @@ int main() {
 	      "12. plus from Webcam leaves Webcam and does not ask for another");
 	params.setInt("source_kind", 4);
 	instrument.stepSourceKind(+1);
-	check(params.getInt("source_kind") == 4 && int(source.webcams.size()) == cams,
-	      "12. plus from Draw leaves Draw");
+	check(params.getInt("source_kind") == 4 && int(source.webcams.size()) == cams, "12. plus from Draw leaves Draw");
 
 	instrument.stepSourceKind(-1);
 	check(params.getInt("source_kind") == 2 && int(source.webcams.size()) == cams,
@@ -226,7 +238,7 @@ int main() {
 		ParamBus fresh;
 		FakeSource sink;
 		FolderList listed;
-		Instrument mac(fresh, sink, listed, {});
+		Instrument mac(fresh, sink, listed, noPresets, {});
 		auto dir = std::filesystem::temp_directory_path() / "video-looper-mac-folder";
 		std::filesystem::remove_all(dir);
 		std::filesystem::create_directories(dir);
@@ -241,6 +253,203 @@ int main() {
 		std::ofstream{(dir / "late.mov").string()};
 		check(listed.current() && listed.current()->videos == videos,
 		      "15. a Video added on disk after that choice stays out of the Folder list");
+		std::filesystem::remove_all(dir);
+	}
+
+	{
+		ParamBus params;
+		FakeSource source;
+		FolderList folders;
+		std::map<std::string, std::uintmax_t> sizes = {{"/v/a.mov", 10}, {"/v/b.mov", 20}, {"/v/c.mov", 30}};
+		VideoPresets presets({}, [&](const std::string& path) -> std::optional<std::uintmax_t> {
+			auto it = sizes.find(path);
+			if (it == sizes.end()) return std::nullopt;
+			return it->second;
+		});
+		Instrument instrument(params, source, folders, presets, {});
+		instrument.addFolder("/v", {"/v/a.mov", "/v/b.mov", "/v/c.mov"});
+		auto swapIn = [&](const std::string& path) {
+			source.live = {SourceKind::File, path, 0, true};
+			instrument.record(source.live);
+		};
+
+		Outcome notVideo = instrument.savePreset();
+		check(!notVideo.ok && notVideo.topic == "preset" && notVideo.reason == "not a video",
+		      "16. Save preset is refused while the Source is not a Video");
+		check(!instrument.forgetPreset().ok, "16. Forget is refused while the Source is not a Video");
+
+		instrument.loadVideo("/v/a.mov");
+		swapIn("/v/a.mov");
+		instrument.setNumber("file_loop_start", 0.25);
+		instrument.setNumber("file_loop_length", 0.5);
+		instrument.setNumber("record_blend_mode", 3);
+		instrument.setSwitch("fx_enabled", true);
+		instrument.setNumber("video_tx", 1);
+		instrument.setNumber("env_attack", 2);
+		instrument.setNumber("bpm", 150);
+		instrument.setNumber("read_speed_mult", 2);
+		check(!instrument.presetSaved() && instrument.presetDirty(),
+		      "17. a Video without a preset whose controls left the defaults is unsaved");
+		check(instrument.savePreset().ok && instrument.presetSaved() && !instrument.presetDirty(),
+		      "17. Save preset stores the controls for the current Video");
+		check(instrument.presetVideos() == std::vector<std::string>{"a.mov"}, "17. the Video is marked as having one");
+		instrument.setNumber("record_blend_mode", 4);
+		check(instrument.presetDirty(), "17. changing a preset control after saving is unsaved");
+
+		instrument.nextVideo();
+		check(source.loads.back().path == "/v/b.mov" && source.loads.back().start == 0.0f &&
+		          source.loads.back().length == 1.0f,
+		      "18. a Video without a preset loads at the default range");
+		check(params.getInt("record_blend_mode") == 4, "18. the controls stay until that Video swaps in");
+		swapIn("/v/b.mov");
+		check(params.getFloat("file_loop_start") == 0.0f && params.getFloat("file_loop_length") == 1.0f &&
+		          params.getInt("record_blend_mode") == 0 && !params.getBool("fx_enabled") &&
+		          params.getFloat("video_tx") == 0.0f && params.getFloat("env_attack") == 0.05f,
+		      "18. a Video without a preset gets the defaults when it swaps in");
+		check(params.getFloat("bpm") == 150.0f && params.getFloat("read_speed_mult") == 2.0f,
+		      "18. the tempo and read speed stay");
+		check(!instrument.presetSaved() && !instrument.presetDirty(), "18. it has no preset and nothing unsaved");
+
+		check(instrument.loadVideoNamed("a.mov").ok && source.loads.back().start == 0.25f &&
+		          source.loads.back().length == 0.5f,
+		      "19. a Video with a preset loads at its own range");
+		check(instrument.dubVideoNamed("a.mov").ok && source.dubs.back().start == 0.25f &&
+		          source.dubs.back().length == 0.5f,
+		      "19. a Dub Commits the range its preset plays");
+		instrument.primePage({"a.mov", "b.mov"});
+		check(source.primed.size() == 2 && source.primed[0].start == 0.25f && source.primed[0].length == 0.5f &&
+		          source.primed[1].start == 0.0f && source.primed[1].length == 1.0f,
+		      "19. a page opens each Video at its own range");
+		swapIn("/v/a.mov");
+		check(params.getInt("record_blend_mode") == 3 && params.getFloat("file_loop_start") == 0.25f &&
+		          params.getBool("fx_enabled") && params.getFloat("video_tx") == 1.0f &&
+		          params.getFloat("env_attack") == 2.0f,
+		      "19. swapping back sets the saved controls, not the unsaved change");
+		check(source.playback.back().start == 0.25f && source.playback.back().length == 0.5f,
+		      "19. and plays the preset's range");
+		check(instrument.presetSaved() && !instrument.presetDirty(), "19. the preset is saved and nothing is unsaved");
+
+		check(instrument.forgetPreset().ok && !instrument.presetSaved() && instrument.presetVideos().empty(),
+		      "20. Forget removes the preset");
+		check(source.page == std::vector<std::string>{"/v/b.mov"},
+		      "20. the page opens again without the Video on screen, so it is not opened beside the live one");
+		check(params.getInt("record_blend_mode") == 3 && instrument.presetDirty(),
+		      "20. the controls stay and now differ from the defaults");
+		instrument.loadVideoNamed("a.mov");
+		check(source.loads.back().start == 0.0f && source.loads.back().length == 1.0f,
+		      "20. the Video then loads at the default range");
+
+		params.setInt("record_blend_mode", 5);
+		instrument.setText("file_path", "/v/c.mov");
+		check(instrument.savePreset().ok && !presets.find("/v/c.mov") && presets.find("/v/a.mov") &&
+		          presets.find("/v/a.mov")->getInt("record_blend_mode") == 5,
+		      "20b. Save preset stores the Video on screen, not a requested one that has not swapped in");
+		check(source.page == std::vector<std::string>{"/v/b.mov"}, "20b. and opens the page again without it");
+		check(instrument.presetSaved() && !instrument.presetDirty(),
+		      "20b. the saved and unsaved state is that of the Video on screen");
+		check(instrument.forgetPreset().ok && !presets.find("/v/a.mov"), "20b. Forget removes the Video on screen");
+
+		ParamBus wild;
+		wild.setFloat("record_blend_opacity", 5);
+		wild.setInt("record_blend_mode", -4);
+		presets.save("/v/c.mov", wild);
+		swapIn("/v/c.mov");
+		check(params.getFloat("record_blend_opacity") == 1.0f && params.getInt("record_blend_mode") == 0,
+		      "21. a preset value outside its range is clamped");
+
+		params.setInt("source_kind", int(SourceKind::Shader));
+		source.live = {};
+		instrument.setText("file_path", "/v/c.mov");
+		check(source.loads.back().path == "/v/c.mov", "22. the path field loads the Video");
+		ParamBus ranged;
+		ranged.setFloat("file_loop_start", 0.75f);
+		presets.save("/v/b.mov", ranged);
+		params.setString("file_path", "/v/b.mov");
+		instrument.setNumber("source_kind", int(SourceKind::File));
+		check(source.loads.back().path == "/v/b.mov" && source.loads.back().start == 0.75f,
+		      "22. choosing Video loads the path at its preset's range");
+		params.setInt("source_kind", int(SourceKind::Webcam));
+		source.live = {SourceKind::Webcam, "/v/b.mov", 0, true};
+		instrument.record(source.live);
+		check(!instrument.savePreset().ok, "22. Save preset is refused for the webcam");
+	}
+
+	{
+		ParamBus params;
+		FakeSource source;
+		FolderList folders;
+		VideoPresets presets({}, [](const std::string&) -> std::optional<std::uintmax_t> { return 10; });
+		ParamBus saved;
+		saved.setInt("record_blend_mode", 3);
+		saved.setFloat("file_loop_start", 0.5f);
+		presets.save("/v/a.mov", saved);
+		Instrument instrument(params, source, folders, presets, {});
+		params.setInt("source_kind", int(SourceKind::File));
+		params.setString("file_path", "/v/a.mov");
+		params.setInt("record_blend_mode", 9);
+		params.setFloat("file_loop_start", 0.25f);
+		instrument.restoreSource();
+		check(source.loads.back().path == "/v/a.mov" && source.loads.back().start == 0.25f,
+		      "23. the launch restore opens the Video at the saved setup's range");
+		source.live = {SourceKind::File, "/v/a.mov", 0, true};
+		instrument.record(source.live);
+		check(params.getInt("record_blend_mode") == 9 && params.getFloat("file_loop_start") == 0.25f,
+		      "23. the launch restore keeps the saved setup's values");
+		check(instrument.presetDirty(), "23. and shows them as unsaved");
+		instrument.loadVideo("/v/a.mov");
+		instrument.record({SourceKind::File, "/v/a.mov", 0, true});
+		check(params.getInt("record_blend_mode") == 3 && params.getFloat("file_loop_start") == 0.5f,
+		      "23. loading the Video again sets its preset");
+	}
+
+	{
+		ParamBus params;
+		FakeSource source;
+		FolderList folders;
+		std::uintmax_t bytes = 10;
+		VideoPresets presets({}, [&](const std::string&) -> std::optional<std::uintmax_t> { return bytes; });
+		Instrument instrument(params, source, folders, presets, {});
+		instrument.addFolder("/v", {"/v/a.mov"});
+		auto swapIn = [&] {
+			source.live = {SourceKind::File, "/v/a.mov", 0, true};
+			instrument.record(source.live);
+		};
+		instrument.loadVideo("/v/a.mov");
+		swapIn();
+		instrument.setNumber("record_blend_mode", 3);
+		instrument.savePreset();
+		bytes = 11;
+		check(instrument.presetVideos() == std::vector<std::string>{"a.mov"},
+		      "25. a Video's size is not read again on every frame");
+		instrument.chooseFolder("/v");
+		check(instrument.presetVideos().empty(), "25. choosing a folder reads the sizes again");
+		bytes = 10;
+		instrument.presetVideos();
+		bytes = 11;
+		instrument.loadVideo("/v/a.mov");
+		swapIn();
+		check(!instrument.presetSaved() && params.getInt("record_blend_mode") == 0,
+		      "25. a Video re-exported at the same path is read again when it swaps in");
+	}
+
+	{
+		ParamBus params;
+		FakeSource source;
+		FolderList folders;
+		auto dir = std::filesystem::temp_directory_path() / "video-looper-instrument-presets";
+		std::filesystem::remove_all(dir);
+		std::filesystem::create_directories(dir);
+		std::ofstream(dir / "not-a-folder") << "x";
+		VideoPresets presets(dir / "not-a-folder" / "video-presets.json",
+		                     [](const std::string&) -> std::optional<std::uintmax_t> { return 10; });
+		Instrument instrument(params, source, folders, presets, {});
+		instrument.loadVideo("/v/a.mov");
+		source.live = {SourceKind::File, "/v/a.mov", 0, true};
+		instrument.record(source.live);
+		Outcome unsaved = instrument.savePreset();
+		check(!unsaved.ok && unsaved.topic == "preset" && unsaved.reason == "could not save" &&
+		          !instrument.presetSaved(),
+		      "24. Save preset is refused when the preset does not reach the file");
 		std::filesystem::remove_all(dir);
 	}
 

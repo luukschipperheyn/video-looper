@@ -78,7 +78,7 @@ bool usageValue(const std::string& raw) {
 	return end == raw.c_str() + raw.size();
 }
 
-}
+} // namespace
 
 WebInterface::WebInterface(std::filesystem::path tokenFile)
 	: owned(std::make_unique<RemoteSession>(std::move(tokenFile))), wire(owned.get()) {}
@@ -124,7 +124,7 @@ WebInterface::Step WebInterface::frame(Instrument& instrument, const WebLive& li
 			exportSeen = live.exportFailure;
 			if (!exportSeen.empty()) wire->send(rejectFrame("record_enabled", exportSeen));
 		}
-		publish(live);
+		publish(instrument, live);
 	}
 	PadHolds pads = wire->pads();
 	Step step;
@@ -173,20 +173,31 @@ void WebInterface::carry(Instrument& instrument, const Inbound& msg) {
 		if (!outcome.ok) wire->send(rejectFrame(outcome.topic, outcome.reason));
 		return;
 	}
+	if (msg.type == "save_preset" || msg.type == "forget_preset") {
+		Outcome outcome = msg.type == "save_preset" ? instrument.savePreset() : instrument.forgetPreset();
+		if (!outcome.ok) wire->send(rejectFrame(outcome.topic, outcome.reason));
+		return;
+	}
 	if (msg.type == "use") noteUse(msg);
 }
 
-void WebInterface::publish(const WebLive& live) {
+void WebInterface::publish(const Instrument& instrument, const WebLive& live) {
 	std::vector<std::string> names = videoNames(live.folders);
 	std::vector<std::string> paths = live.folders.paths();
-	bool catalogChanged = names != sentNames || paths != sentPaths;
-	RemoteLive picture{live.loop, live.envelope, live.stage, live.gate, live.cue, live.erase};
-	std::string full =
-		remoteSnapshot(live.params, picture, names, paths, true, sourceFailure, exportSeen);
+	std::vector<std::string> marked = instrument.presetVideos();
+	bool catalogChanged = names != sentNames || paths != sentPaths || marked != sentPresets;
+	RemoteLive picture{live.loop,
+	                   live.envelope,
+	                   live.stage,
+	                   live.gate,
+	                   live.cue,
+	                   live.erase,
+	                   instrument.presetSaved(),
+	                   instrument.presetDirty()};
+	std::string full = remoteSnapshot(live.params, picture, names, paths, true, sourceFailure, exportSeen, marked);
 	wire->setSnapshot(full);
-	std::string body = catalogChanged
-	                       ? full
-	                       : remoteSnapshot(live.params, picture, {}, {}, false, sourceFailure, exportSeen);
+	std::string body =
+		catalogChanged ? full : remoteSnapshot(live.params, picture, {}, {}, false, sourceFailure, exportSeen);
 	if (body != lastSent) {
 		lastSent = body;
 		wire->send(body);
@@ -194,6 +205,7 @@ void WebInterface::publish(const WebLive& live) {
 	if (catalogChanged) {
 		sentNames = std::move(names);
 		sentPaths = std::move(paths);
+		sentPresets = std::move(marked);
 	}
 }
 

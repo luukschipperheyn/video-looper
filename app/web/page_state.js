@@ -19,6 +19,7 @@
 			holds: { gate: 0, cue: 0, erase: 0 },
 			videos: [],
 			folders: [],
+			presets: [],
 			page: 0,
 			pageSize: 5,
 			paged: false,
@@ -142,11 +143,12 @@
 		function frame(msg) {
 			var prevExport = !!state.local.record_enabled;
 			for (const key of Object.keys(msg)) {
-				if (key === "t" || key === "videos" || key === "folders") continue;
+				if (key === "t" || key === "videos" || key === "folders" || key === "presets") continue;
 				state.remote[key] = msg[key];
 			}
 			if (Array.isArray(msg.videos)) state.videos = msg.videos.slice();
 			if (Array.isArray(msg.folders)) state.folders = msg.folders.slice();
+			if (Array.isArray(msg.presets)) state.presets = msg.presets.slice();
 			for (const name of Object.keys(schema)) {
 				if (state.grabbed.has(name)) continue;
 				if (name in msg) state.local[name] = msg[name];
@@ -185,10 +187,22 @@
 				state.exportReason = msg.reason || "";
 				noteExport(!!state.local.record_enabled);
 			}
-			if (msg.name === "source" || msg.name === "folder") {
+			if (msg.name === "source" || msg.name === "folder" || msg.name === "preset") {
 				state.midError = msg.reason || "";
 				state.midKind = msg.name;
 			}
+			return state;
+		}
+
+		// action is "save" or "forget": Save preset or Forget for the current Video.
+		function preset(action) {
+			if (!socketOpen()) return state;
+			if (state.midKind === "preset") {
+				state.midError = "";
+				state.midKind = "";
+			}
+			send({ t: action === "forget" ? "forget_preset" : "save_preset" });
+			use("act", "preset", action === "forget" ? "forget" : "save");
 			return state;
 		}
 
@@ -232,6 +246,7 @@
 			linkLost: linkLost,
 			locked: locked,
 			markExport: markExport,
+			preset: preset,
 		};
 	}
 

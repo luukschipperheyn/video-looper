@@ -1,5 +1,6 @@
 #pragma once
 
+#include "io/SourceLoad.hpp"
 #include "io/VideoSource.hpp"
 
 #include <condition_variable>
@@ -19,9 +20,9 @@ public:
 	PageCache(const PageCache&) = delete;
 	PageCache& operator=(const PageCache&) = delete;
 
-	// paths are full paths, in tap order. A Video is opened at loopStart/loopLength. Passing the same page
-	// again does nothing. An empty list drops what is open.
-	void setPage(std::vector<std::string> paths, float loopStart, float loopLength);
+	// videos are in tap order. Each Video is opened at its own loop range. Passing the same page again does
+	// nothing. An empty list drops what is open.
+	void setPage(std::vector<PageVideo> videos);
 	// Moves a ready Video and its first frame out. Null when that Video is not open yet, or it was opened
 	// at a different loop range.
 	std::unique_ptr<VideoDecoder> take(const std::string& path, float loopStart, float loopLength,
@@ -32,7 +33,7 @@ public:
 
 private:
 	struct Slot {
-		std::string path;
+		PageVideo video;
 		std::unique_ptr<VideoDecoder> source;
 		std::vector<unsigned char> frame;
 		int w = 0;
@@ -43,15 +44,13 @@ private:
 
 	void run();
 	bool missing() const;
-	std::string nextMissing() const;
+	PageVideo nextMissing() const;
 
 	std::function<std::unique_ptr<VideoDecoder>()> makeDecoder;
 	std::mutex mu;
 	std::condition_variable cv;
 	std::thread worker;
-	std::vector<std::string> wanted;
-	float loopStart = 0;
-	float loopLength = 1;
+	std::vector<PageVideo> wanted;
 	std::vector<Slot> slots;
 	std::vector<std::unique_ptr<VideoDecoder>> retired;
 	bool quit = false;

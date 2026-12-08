@@ -57,7 +57,7 @@ public:
 
 private:
 	void carry(Instrument& instrument, const Inbound& msg);
-	void publish(const WebLive& live);
+	void publish(const Instrument& instrument, const WebLive& live);
 	void noteUse(const Inbound& msg);
 
 	std::unique_ptr<Wire> owned;
@@ -69,4 +69,5 @@ private:
 	std::string lastSent;
 	std::vector<std::string> sentNames;
 	std::vector<std::string> sentPaths;
+	std::vector<std::string> sentPresets;
 };

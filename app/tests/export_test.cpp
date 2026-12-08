@@ -1,4 +1,5 @@
 #include "control/Instrument.hpp"
+#include "setup/VideoPresets.hpp"
 #include "gl/PictureChoice.hpp"
 #include "gl/PictureRead.hpp"
 #include "io/Export.hpp"
@@ -21,7 +22,7 @@ static void check(bool ok, const char* what) {
 struct FakeSource : SourcePort {
 	void loadVideo(const std::string&, float, float) override {}
 	void queueDub(const std::string&, float, float) override {}
-	void primePage(const std::vector<std::string>&, float, float) override {}
+	void primePage(const std::vector<PageVideo>&) override {}
 	void loadWebcam(int) override {}
 	void choose(SourceKind) override {}
 	void setPlayback(bool, bool, float, float) override {}
@@ -69,9 +70,10 @@ struct Rig {
 	FolderList folders;
 	FakeRecorder recorder;
 	FakePictures pictures;
+	VideoPresets presets;
 	Instrument instrument;
 	Export exp;
-	Rig() : instrument(params, source, folders, [](float) {}), exp(params, instrument, recorder, pictures) {}
+	Rig() : instrument(params, source, folders, presets, [](float) {}), exp(params, instrument, recorder, pictures) {}
 };
 
 static void arm(Rig& rig, double fps) {

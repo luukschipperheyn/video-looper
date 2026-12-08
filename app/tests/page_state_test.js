@@ -416,6 +416,29 @@ function named(sent, type, name) {
 }
 
 {
+	const { model, sent } = harness();
+	const first = model.frame({ t: "snapshot", source_kind: 1, preset_saved: true, preset_dirty: false, videos: ["a.mov", "b.mov"], presets: ["a.mov"] });
+	check("a frame keeps the Videos that have a preset", first.presets.length === 1 && first.presets[0] === "a.mov");
+	check("a frame keeps whether the current Video has a preset", first.remote.preset_saved === true && first.remote.preset_dirty === false);
+	const hot = model.frame({ t: "snapshot", preset_saved: true, preset_dirty: true });
+	check("a frame without the catalog keeps the marks", hot.presets.length === 1 && hot.remote.preset_dirty === true);
+	model.frame({ t: "snapshot", videos: ["a.mov"], presets: [] });
+	check("a new catalog replaces the marks", model.state.presets.length === 0);
+	sent.length = 0;
+	model.preset("save");
+	model.preset("forget");
+	check(
+		"Save preset and Forget send their messages and log each",
+		named(sent, "save_preset").length === 1 &&
+			named(sent, "forget_preset").length === 1 &&
+			sent.some((msg) => msg.t === "use" && msg.e === "act" && msg.name === "preset" && msg.v === "save") &&
+			sent.some((msg) => msg.t === "use" && msg.e === "act" && msg.name === "preset" && msg.v === "forget"),
+	);
+	const refused = model.reject({ t: "reject", name: "preset", reason: "not a video" });
+	check("a refused preset shows its reason", refused.midError === "not a video" && refused.midKind === "preset");
+}
+
+{
 	const { model, sent, timers } = harness();
 	model.frame({ t: "snapshot", bpm: 100 });
 	model.fingerDown(["bpm"]);

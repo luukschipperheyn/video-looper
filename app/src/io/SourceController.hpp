@@ -24,6 +24,8 @@
 // A Commit (queueDub) starts on the tick its Video becomes the Source: at once when the Video was opened ahead
 // by primePage, otherwise when its load swaps in. While it runs, that Video plays once. Playback stored with
 // setPlayback is left alone. It ends when the Video has no further frame, or when another Source is loaded.
+//
+// A Video that swaps in plays at the loop range it was loaded at, until setPlayback sets another.
 class SourceController : public SourcePort {
 public:
 	// picture receives each decoded frame. decoders makes the Video and webcam decoders.
@@ -40,7 +42,7 @@ public:
 
 	void loadVideo(const std::string& path, float loopStart, float loopLength) override;
 	void queueDub(const std::string& path, float loopStart, float loopLength) override;
-	void primePage(const std::vector<std::string>& paths, float loopStart, float loopLength) override;
+	void primePage(const std::vector<PageVideo>& videos) override;
 	void loadWebcam(int index) override;
 	void choose(SourceKind kind) override;
 	void setPlayback(bool loop, bool paused, float loopStart, float loopLength) override;
@@ -89,7 +91,7 @@ private:
 	void cancelLoad();
 	uint64_t loadInflight() const;
 	void resolveLoad(uint64_t id, bool ok, std::string reason);
-	bool pollSwap(bool& webcam, std::string& path, int& webcamIndex);
+	bool pollSwap(LoadRequest& swapped);
 	bool takeDropDub();
 	std::string takeFailure();
 

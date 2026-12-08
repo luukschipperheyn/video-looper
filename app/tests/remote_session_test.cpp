@@ -2,6 +2,7 @@
 #include "io/SourceLoad.hpp"
 #include "control/ControlTable.hpp"
 #include "control/Instrument.hpp"
+#include "setup/VideoPresets.hpp"
 #include "remote/RemoteApply.hpp"
 #include "remote/RemoteSession.hpp"
 #include "remote/WebInterface.hpp"
@@ -188,7 +189,11 @@ struct FakeSource : SourcePort {
 	int webcam = -1;
 	void loadVideo(const std::string& path, float, float) override { loaded = path; }
 	void queueDub(const std::string& path, float, float) override { dubbed = path; }
-	void primePage(const std::vector<std::string>& paths, float, float) override { page = paths; }
+	void primePage(const std::vector<PageVideo>& videos) override {
+		page.clear();
+		for (const PageVideo& v : videos)
+			page.push_back(v.path);
+	}
 	void loadWebcam(int index) override { webcam = index; }
 	void choose(SourceKind) override {}
 	void setPlayback(bool, bool, float, float) override {}
@@ -202,7 +207,8 @@ static float pump(WebInterface& web, RemoteSession& session, ParamBus& params) {
 	float linkTempo = -1.0f;
 	FakeSource source;
 	FolderList folders;
-	Instrument instrument(params, source, folders, [&](float bpm) { linkTempo = bpm; });
+	VideoPresets presets;
+	Instrument instrument(params, source, folders, presets, [&](float bpm) { linkTempo = bpm; });
 	WebLive live{params, folders};
 	live.enabled = true;
 	web.frame(instrument, live);

@@ -38,6 +38,7 @@ add_executable(video_looper MACOSX_BUNDLE
   app/src/gl/Frame.cpp
   app/src/gl/PictureChoice.cpp
   app/src/control/Instrument.cpp
+  app/src/setup/VideoPresets.cpp
   app/src/control/Hotkeys.cpp
   app/src/buffer/RingBuffer.cpp
   app/src/looper/LooperEngine.cpp
@@ -91,6 +92,7 @@ add_executable(remote_session_test
   app/src/remote/WebInterface.cpp
   app/src/remote/UsageLog.cpp
   app/src/control/Instrument.cpp
+  app/src/setup/VideoPresets.cpp
   app/src/ui/ParamBus.cpp
   app/src/io/SourceLoad.cpp
   app/src/io/FolderList.cpp
@@ -107,6 +109,7 @@ add_executable(web_interface_test
   app/src/remote/RemoteSession.cpp
   app/src/remote/UsageLog.cpp
   app/src/control/Instrument.cpp
+  app/src/setup/VideoPresets.cpp
   app/src/ui/ParamBus.cpp
   app/src/io/SourceLoad.cpp
   app/src/io/FolderList.cpp
@@ -154,9 +157,17 @@ add_executable(setup_test
   app/src/io/FolderList.cpp
   app/src/io/SourceLoad.cpp
   app/src/control/Instrument.cpp
+  app/src/setup/VideoPresets.cpp
   app/src/remote/RemoteApply.cpp
 )
 target_include_directories(setup_test PRIVATE app/src)
+
+add_executable(video_presets_test
+  app/tests/video_presets_test.cpp
+  app/src/setup/VideoPresets.cpp
+  app/src/ui/ParamBus.cpp
+)
+target_include_directories(video_presets_test PRIVATE app/src)
 
 add_executable(overdub_gate_test app/tests/overdub_gate_test.cpp app/src/looper/OverdubGate.cpp)
 target_include_directories(overdub_gate_test PRIVATE app/src)
@@ -174,6 +185,7 @@ add_executable(export_test
   app/tests/export_test.cpp
   app/src/io/Export.cpp
   app/src/control/Instrument.cpp
+  app/src/setup/VideoPresets.cpp
   app/src/ui/ParamBus.cpp
   app/src/io/FolderList.cpp
   app/src/io/SourceLoad.cpp
@@ -185,6 +197,7 @@ target_include_directories(export_test PRIVATE app/src)
 add_executable(instrument_test
   app/tests/instrument_test.cpp
   app/src/control/Instrument.cpp
+  app/src/setup/VideoPresets.cpp
   app/src/ui/ParamBus.cpp
   app/src/io/FolderList.cpp
   app/src/io/SourceLoad.cpp
@@ -196,6 +209,7 @@ add_executable(hotkey_test
   app/tests/hotkey_test.cpp
   app/src/control/Hotkeys.cpp
   app/src/control/Instrument.cpp
+  app/src/setup/VideoPresets.cpp
   app/src/ui/ParamBus.cpp
   app/src/io/FolderList.cpp
   app/src/io/SourceLoad.cpp
@@ -223,6 +237,7 @@ add_executable(source_request_test
   app/src/ui/ParamBus.cpp
   app/src/setup/SetupStore.cpp
   app/src/control/Instrument.cpp
+  app/src/setup/VideoPresets.cpp
 )
 target_include_directories(source_request_test PRIVATE app/src)
 
@@ -300,6 +315,7 @@ set(cpp_tests
   contain_rect_test
   repeat_test
   setup_test
+  video_presets_test
   overdub_gate_test
   loop_plan_test
   picture_choice_test
