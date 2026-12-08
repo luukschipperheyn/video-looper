@@ -99,6 +99,33 @@ int main() {
 	}
 
 	{
+		int reads = 0;
+		std::map<std::string, std::uintmax_t> disk = {{"/v/a.mov", 100}};
+		VideoPresets presets({}, [&](const std::string& path) -> std::optional<std::uintmax_t> {
+			++reads;
+			auto it = disk.find(path);
+			if (it == disk.end()) return std::nullopt;
+			return it->second;
+		});
+		presets.find("/off/gone.mov");
+		presets.find("/off/gone.mov");
+		check(reads == 1, "10. a size that cannot be read is not read again on every ask");
+		presets.find("/v/a.mov");
+		disk["/v/a.mov"] = 150;
+		ParamBus values;
+		values.setFloat("video_tx", 3);
+		presets.save("/v/a.mov", values);
+		disk["/v/a.mov"] = 100;
+		presets.rereadSizes();
+		check(!presets.find("/v/a.mov"),
+		      "10. Save preset reads the size fresh, so a re-exported Video keys on its new size");
+		disk["/v/a.mov"] = 150;
+		check(!presets.find("/v/a.mov"), "10. the size stays known until it is read again");
+		presets.rereadSizes();
+		check(presets.find("/v/a.mov") && presets.forget("/v/a.mov") == PresetWrite::Written,
+		      "10. after a reread the new size finds the preset");
+	}
+	{
 		auto locked = dir / "locked";
 		std::filesystem::create_directories(locked);
 		VideoPresets presets(locked / "video-presets.json", size);

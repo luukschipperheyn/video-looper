@@ -211,6 +211,7 @@ Outcome Instrument::chooseFolder(const std::string& path) {
 	if (!folders.select(path)) return refused("folder", "no such folder");
 	params.setString("videos_folder", path);
 	params.setInt("videos_count", int(folders.current()->videos.size()));
+	presets.rereadSizes();
 	return {};
 }
 
@@ -231,7 +232,10 @@ void Instrument::record(const SourceStatus& status) {
 	if (status.kind == SourceKind::Webcam) params.setInt("webcam_index", status.webcamIndex);
 	bool restored = !restoring.empty() && restoring == status.path;
 	restoring.clear();
-	if (status.kind == SourceKind::File && !restored) applyPreset(status.path);
+	if (status.kind != SourceKind::File) return;
+	// A Video re-exported at the same path keys on its new size.
+	presets.rereadSizes();
+	if (!restored) applyPreset(status.path);
 }
 
 void Instrument::restartVideo() {

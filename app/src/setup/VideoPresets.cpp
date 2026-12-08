@@ -74,14 +74,15 @@ VideoPresets::VideoPresets(std::filesystem::path path, FileSize sizeOf)
 		broken = true;
 }
 
-std::optional<VideoPresets::Key> VideoPresets::keyOf(const std::string& path) const {
-	std::string name = std::filesystem::path(path).filename().string();
+std::optional<VideoPresets::Key> VideoPresets::keyOf(const std::string& path, bool fresh) const {
 	auto known = sizes.find(path);
-	if (known != sizes.end()) return Key{name, known->second};
-	std::optional<std::uintmax_t> bytes = size ? size(path) : std::nullopt;
-	if (!bytes) return std::nullopt;
-	sizes[path] = *bytes;
-	return Key{name, *bytes};
+	if (fresh || known == sizes.end()) known = sizes.insert_or_assign(path, size ? size(path) : std::nullopt).first;
+	if (!known->second) return std::nullopt;
+	return Key{std::filesystem::path(path).filename().string(), *known->second};
+}
+
+void VideoPresets::rereadSizes() {
+	sizes.clear();
 }
 
 const ParamBus* VideoPresets::find(const std::string& path) const {
@@ -92,7 +93,7 @@ const ParamBus* VideoPresets::find(const std::string& path) const {
 }
 
 PresetWrite VideoPresets::save(const std::string& path, const ParamBus& values) {
-	std::optional<Key> key = keyOf(path);
+	std::optional<Key> key = keyOf(path, true);
 	if (!key) return PresetWrite::NoVideo;
 	ParamBus kept;
 	for (const Control& c : kControls)
@@ -105,7 +106,7 @@ PresetWrite VideoPresets::save(const std::string& path, const ParamBus& values) 
 }
 
 PresetWrite VideoPresets::forget(const std::string& path) {
-	std::optional<Key> key = keyOf(path);
+	std::optional<Key> key = keyOf(path, true);
 	if (!key) return PresetWrite::NoVideo;
 	auto it = presets.find(*key);
 	if (it == presets.end()) return PresetWrite::Unchanged;

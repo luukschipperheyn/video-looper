@@ -403,6 +403,36 @@ int main() {
 		ParamBus params;
 		FakeSource source;
 		FolderList folders;
+		std::uintmax_t bytes = 10;
+		VideoPresets presets({}, [&](const std::string&) -> std::optional<std::uintmax_t> { return bytes; });
+		Instrument instrument(params, source, folders, presets, {});
+		instrument.addFolder("/v", {"/v/a.mov"});
+		auto swapIn = [&] {
+			source.live = {SourceKind::File, "/v/a.mov", 0, true};
+			instrument.record(source.live);
+		};
+		instrument.loadVideo("/v/a.mov");
+		swapIn();
+		instrument.setNumber("record_blend_mode", 3);
+		instrument.savePreset();
+		bytes = 11;
+		check(instrument.presetVideos() == std::vector<std::string>{"a.mov"},
+		      "25. a Video's size is not read again on every frame");
+		instrument.chooseFolder("/v");
+		check(instrument.presetVideos().empty(), "25. choosing a folder reads the sizes again");
+		bytes = 10;
+		instrument.presetVideos();
+		bytes = 11;
+		instrument.loadVideo("/v/a.mov");
+		swapIn();
+		check(!instrument.presetSaved() && params.getInt("record_blend_mode") == 0,
+		      "25. a Video re-exported at the same path is read again when it swaps in");
+	}
+
+	{
+		ParamBus params;
+		FakeSource source;
+		FolderList folders;
 		auto dir = std::filesystem::temp_directory_path() / "video-looper-instrument-presets";
 		std::filesystem::remove_all(dir);
 		std::filesystem::create_directories(dir);

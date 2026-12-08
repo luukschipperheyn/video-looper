@@ -35,10 +35,13 @@ public:
 	PresetWrite save(const std::string& path, const ParamBus& values);
 	// Removes the Video's preset and writes the file. Unchanged when it had none. Failed as for save.
 	PresetWrite forget(const std::string& path);
+	// Forgets the sizes read so far, so the next ask reads them from disk again.
+	void rereadSizes();
 
 private:
 	using Key = std::pair<std::string, std::uintmax_t>;
-	std::optional<Key> keyOf(const std::string& path) const;
+	// fresh reads the size from disk even when it is known.
+	std::optional<Key> keyOf(const std::string& path, bool fresh = false) const;
 	// False when the file is not written.
 	bool write();
 
@@ -47,6 +50,7 @@ private:
 	std::map<Key, ParamBus> presets;
 	// The file exists but did not parse.
 	bool broken = false;
-	// A Video's size is read once; the Web interface asks for every Video in the folder each frame.
-	mutable std::unordered_map<std::string, std::uintmax_t> sizes;
+	// Each Video's size, or nothing when it cannot be read, kept until rereadSizes: the Web interface asks for
+	// every Video in the folder each frame. Save and Forget read it fresh.
+	mutable std::unordered_map<std::string, std::optional<std::uintmax_t>> sizes;
 };
