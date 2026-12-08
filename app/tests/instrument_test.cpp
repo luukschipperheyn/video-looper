@@ -331,6 +331,8 @@ int main() {
 
 		check(instrument.forgetPreset().ok && !instrument.presetSaved() && instrument.presetVideos().empty(),
 		      "20. Forget removes the preset");
+		check(source.page == std::vector<std::string>{"/v/b.mov"},
+		      "20. the page opens again without the Video on screen, so it is not opened beside the live one");
 		check(params.getInt("record_blend_mode") == 3 && instrument.presetDirty(),
 		      "20. the controls stay and now differ from the defaults");
 		instrument.loadVideoNamed("a.mov");
@@ -342,6 +344,7 @@ int main() {
 		check(instrument.savePreset().ok && !presets.find("/v/c.mov") && presets.find("/v/a.mov") &&
 		          presets.find("/v/a.mov")->getInt("record_blend_mode") == 5,
 		      "20b. Save preset stores the Video on screen, not a requested one that has not swapped in");
+		check(source.page == std::vector<std::string>{"/v/b.mov"}, "20b. and opens the page again without it");
 		check(instrument.presetSaved() && !instrument.presetDirty(),
 		      "20b. the saved and unsaved state is that of the Video on screen");
 		check(instrument.forgetPreset().ok && !presets.find("/v/a.mov"), "20b. Forget removes the Video on screen");

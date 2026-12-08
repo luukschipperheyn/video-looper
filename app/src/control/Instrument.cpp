@@ -201,10 +201,22 @@ Outcome Instrument::dubVideoNamed(const std::string& name) {
 
 void Instrument::primePage(const std::vector<std::string>& names) {
 	pageNames = names;
+	primeVideos(videosByName(currentVideos(), names));
+}
+
+void Instrument::primeVideos(const std::vector<std::string>& paths) {
 	std::vector<PageVideo> page;
-	for (const std::string& path : videosByName(currentVideos(), names))
+	for (const std::string& path : paths)
 		page.push_back(rangeOf(path));
 	source.primePage(page);
+}
+
+void Instrument::reprimePage() {
+	// The Source owns the live Video's decoder; opening it in the page too would run a second one beside it.
+	std::string live = currentVideo();
+	std::vector<std::string> paths = videosByName(currentVideos(), pageNames);
+	paths.erase(std::remove(paths.begin(), paths.end(), live), paths.end());
+	primeVideos(paths);
 }
 
 Outcome Instrument::chooseFolder(const std::string& path) {
@@ -265,7 +277,7 @@ Outcome Instrument::savePreset() {
 	PresetWrite saved = presets.save(path, params);
 	if (saved == PresetWrite::NoVideo) return refused("preset", "no such video");
 	if (saved == PresetWrite::Failed) return refused("preset", "could not save");
-	primePage(pageNames);
+	reprimePage();
 	return {};
 }
 
@@ -274,7 +286,7 @@ Outcome Instrument::forgetPreset() {
 	if (path.empty()) return refused("preset", "not a video");
 	PresetWrite forgot = presets.forget(path);
 	if (forgot == PresetWrite::Failed) return refused("preset", "could not save");
-	if (forgot == PresetWrite::Written) primePage(pageNames);
+	if (forgot == PresetWrite::Written) reprimePage();
 	return {};
 }
 

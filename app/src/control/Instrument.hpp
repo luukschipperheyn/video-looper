@@ -119,6 +119,9 @@ private:
 	void requestVideo(const std::string& path, bool dub);
 	void applyPreset(const std::string& path);
 	std::string currentVideo() const;
+	void primeVideos(const std::vector<std::string>& paths);
+	// Primes the page again at the new ranges after Save preset or Forget, without the Video on screen.
+	void reprimePage();
 	std::vector<std::string> currentVideos() const;
 	void applyPlayback();
 	void step(int delta);
