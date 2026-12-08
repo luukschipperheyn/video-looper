@@ -178,6 +178,10 @@ int App::run() {
 
 	Hotkeys hotkeys;
 	ConnectCard card;
+	// The card's URL, read once a second: RemoteSession::url() walks the network interfaces.
+	std::string cardUrl;
+	double cardUrlAt = -1.0;
+	bool cardUrlToken = false;
 	MacMenus menus(params, instrument, web, link, folders);
 
 	while (!glfwWindowShouldClose(window)) {
@@ -395,7 +399,15 @@ int App::run() {
 		ImGui_ImplOpenGL3_NewFrame();
 		ImGui_ImplGlfw_NewFrame();
 		ImGui::NewFrame();
-		if (params.getBool("show_card")) drawConnectCard(web.url(), web.enabled());
+		if (params.getBool("show_card")) {
+			bool token = params.getBool("ipad_token");
+			if (cardUrlAt < 0 || now - cardUrlAt >= 1.0 || token != cardUrlToken) {
+				cardUrl = web.url();
+				cardUrlAt = now;
+				cardUrlToken = token;
+			}
+			drawConnectCard(cardUrl, web.enabled());
+		}
 		if (params.getBool("show_playheads")) looper.drawHeadsOverlay(w, h);
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

@@ -76,4 +76,4 @@ xcrun clang-format -i $(git ls-files 'app/src/*.cpp' 'app/src/*.hpp' 'app/src/*.
 | `[` `]` | Blend mode |
 | `'` `\` | FX mode |
 
-Play from the Web interface: scan the connect card's QR code with the iPad. The Mac menus hold the rest: **Looper** (Web interface URL, Videos folders, Open Video, Export file), **Link** (Ableton Link, quantum), and **Display** (preview, playheads).
+Play from the Web interface: scan the connect card's QR code with the iPad. The Mac menus hold the rest: **Looper** (Web interface URL, Videos folders, Open Video, Export file), **Link** (Ableton Link, Start/Stop Sync, quantum), and **Display** (Preview in a Corner, Preview in Its Own Window, Playheads).

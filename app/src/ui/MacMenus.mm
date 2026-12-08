@@ -24,6 +24,7 @@ struct Item {
 	std::function<bool()> checked;      // empty: no check mark
 	std::function<std::string()> title; // empty: the title stays as made
 	std::function<std::string()> tip;   // empty: no tooltip
+	std::function<bool()> enabled;      // empty: on whenever there is an action
 };
 
 // Preview in a Corner: Small, Medium, Large, as preview_scale.
@@ -108,11 +109,13 @@ struct MacMenus::Menus {
 			if (n == 0) return std::string("○ Waiting for an iPad");
 			return "● " + (n == 1 ? std::string("iPad") : counted(n, "iPad", "iPads")) + " connected";
 		});
-		add(menu, "Copy Web interface URL", {[this] {
-				NSPasteboard* board = [NSPasteboard generalPasteboard];
-				[board clearContents];
-				[board setString:ns(web.url()) forType:NSPasteboardTypeString];
-			}},
+		add(menu, "Copy Web interface URL",
+		    {[this] {
+				 NSPasteboard* board = [NSPasteboard generalPasteboard];
+				 [board clearContents];
+				 [board setString:ns(web.url()) forType:NSPasteboardTypeString];
+			 },
+		     nullptr, nullptr, nullptr, [this] { return web.enabled(); }},
 		    @"c", NSEventModifierFlagCommand | NSEventModifierFlagShift);
 		add(menu, "Show Connect Card", flip("show_card"), @"k");
 		add(menu, "Require URL Token", flip("ipad_token"));
@@ -207,7 +210,7 @@ struct MacMenus::Menus {
 	if (entry.checked) item.state = entry.checked() ? NSControlStateValueOn : NSControlStateValueOff;
 	if (entry.title) item.title = ns(entry.title());
 	if (entry.tip) item.toolTip = ns(entry.tip());
-	return entry.act != nullptr;
+	return entry.act != nullptr && (!entry.enabled || entry.enabled());
 }
 
 // The Videos Folder submenu: the Folder list, the current one checked.

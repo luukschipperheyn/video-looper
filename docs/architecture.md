@@ -211,11 +211,11 @@ The Web interface is where the instrument is played. The Mac has only what a bro
 - **Link**: Ableton Link ⌘L, the peer count, Start/Stop Sync, Quantum 1 / 2 / 4 / 8 / 16.
 - **Display**: Preview in a Corner ⌘P, Preview Size Small / Medium / Large (`preview_scale` 0.2 / 0.3 / 0.45), Preview in Its Own Window, Playheads.
 
-The status says "Web interface could not start" when the server is not listening.
+The iPad status in the Looper menu says "Web interface could not start" when the server is not listening.
 
 **Web interface server**: always on. The first frame opens it. A failed start is not tried again.
 
-**Connect card** (`show_card`, starts on): the QR code and URL of the Web interface and "Scan with the iPad to play", in the middle of the Program, or "Web interface could not start". The first time a client connects after launch, the app turns it off, once. A disconnect does not bring it back. U and ⌘K show or hide it. Nothing else is drawn on the Program except the playheads.
+**Connect card** (`show_card`, starts on): sits in the middle of the Program. It shows the Web interface QR code, its URL, and "Scan with the iPad to play". When the server did not start, it shows "Web interface could not start" instead. The first time a client connects after launch, the app turns the card off, once. A disconnect does not bring it back. U and ⌘K show or hide it. Nothing else is drawn on the Program except the playheads.
 
 ### Hotkeys
 
