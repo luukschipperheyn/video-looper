@@ -20,7 +20,9 @@ std::optional<std::uintmax_t> fileSizeOnDisk(const std::string& path);
 // presets.
 class VideoPresets {
 public:
-	// Reads file. A missing or broken file is no presets. An empty file path keeps the presets in memory only.
+	// Reads file. A missing or broken file is no presets; the first write moves a broken file aside to
+	// video-presets.json.broken. A bad entry or control in the file is skipped. An empty file path keeps the
+	// presets in memory only.
 	explicit VideoPresets(std::filesystem::path file = {}, FileSize size = fileSizeOnDisk);
 
 	// The preset of the Video at path, or null. Only its preset controls count; the others hold their defaults.
@@ -34,11 +36,13 @@ public:
 private:
 	using Key = std::pair<std::string, std::uintmax_t>;
 	std::optional<Key> keyOf(const std::string& path) const;
-	void write() const;
+	void write();
 
 	std::filesystem::path file;
 	FileSize size;
 	std::map<Key, ParamBus> presets;
+	// The file exists but did not parse.
+	bool broken = false;
 	// A Video's size is read once; the Web interface asks for every Video in the folder each frame.
 	mutable std::unordered_map<std::string, std::uintmax_t> sizes;
 };

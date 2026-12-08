@@ -65,6 +65,28 @@ int main() {
 		std::ofstream(file) << "{not json";
 		VideoPresets presets(file, size);
 		check(!presets.find("/v/b \"q\".mov"), "6. a broken file loads as no presets");
+		ParamBus values;
+		presets.save("/v/a.mov", values);
+		std::string broken;
+		std::ifstream(file.string() + ".broken") >> broken;
+		check(broken == "{not", "6. the first save moves the broken file aside instead of overwriting it");
+		check(VideoPresets(file, size).find("/v/a.mov"), "6. and then writes the new preset");
+	}
+	{
+		std::ofstream(file) << R"({"videos":[
+			{"name":"a.mov","size":100,"controls":{"video_bars":1,"video_tx":0.5}},
+			{"name":"b \"q\".mov","size":1e30,"controls":{"video_tx":1}},
+			{"name":"b \"q\".mov","size":300.5,"controls":{"video_tx":1}},
+			{"name":7,"size":300,"controls":{"video_tx":1}},
+			{"name":"a.mov","size":200,"controls":{"video_tx":-2}}
+		]})";
+		VideoPresets presets(file, size);
+		const ParamBus* a = presets.find("/v/a.mov");
+		check(a && a->getFloat("video_tx") == 0.5f && a->getBool("video_bars"),
+		      "8. a control of the wrong type is skipped and the rest of its preset loads");
+		check(!presets.find("/v/b \"q\".mov"), "8. an entry whose size is not a whole number in range is skipped");
+		const ParamBus* x = presets.find("/x/a.mov");
+		check(x && x->getFloat("video_tx") == -2.0f, "8. the entries after a bad one still load");
 	}
 	{
 		VideoPresets memory({}, size);
