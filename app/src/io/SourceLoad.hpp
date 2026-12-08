@@ -10,6 +10,13 @@ struct LoopRange {
 	float end;
 };
 
+// A Video to open ahead of a tap, at its own loop range.
+struct PageVideo {
+	std::string path;
+	float loopStart = 0;
+	float loopLength = 1;
+};
+
 // A start and a length as the controls hold them, clamped to the Video and kept at least 0.001 long.
 inline LoopRange loopRange(float start, float length) {
 	start = std::clamp(start, 0.0f, 1.0f);

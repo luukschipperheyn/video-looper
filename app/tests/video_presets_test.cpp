@@ -1,0 +1,79 @@
+#include "setup/VideoPresets.hpp"
+
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <string>
+
+static int failures = 0;
+
+static void check(bool ok, const char* what) {
+	std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
+	if (!ok) ++failures;
+}
+
+int main() {
+	std::map<std::string, std::uintmax_t> sizes = {
+		{"/v/a.mov", 100}, {"/w/a.mov", 100}, {"/x/a.mov", 200}, {"/v/b \"q\".mov", 300}};
+	FileSize size = [&](const std::string& path) -> std::optional<std::uintmax_t> {
+		auto it = sizes.find(path);
+		if (it == sizes.end()) return std::nullopt;
+		return it->second;
+	};
+
+	auto dir = std::filesystem::temp_directory_path() / "video-looper-presets-test";
+	std::filesystem::remove_all(dir);
+	auto file = dir / "nested" / "video-presets.json";
+
+	{
+		VideoPresets presets(file, size);
+		check(!presets.find("/v/a.mov"), "1. a missing file loads as no presets");
+
+		ParamBus values;
+		values.setFloat("file_loop_start", 0.25f);
+		values.setFloat("file_loop_length", 0.5f);
+		values.setInt("record_blend_mode", 7);
+		values.setBool("fx_enabled", true);
+		values.setFloat("bpm", 90);
+		check(presets.save("/v/a.mov", values), "2. a Video with a size is saved");
+		check(std::filesystem::exists(file), "2. saving writes the file at once");
+		ParamBus other;
+		other.setFloat("video_tx", -1.5f);
+		presets.save("/v/b \"q\".mov", other);
+		check(!presets.save("/v/gone.mov", values), "2. a Video whose size cannot be read is not saved");
+	}
+	{
+		VideoPresets presets(file, size);
+		const ParamBus* a = presets.find("/v/a.mov");
+		check(a && a->getFloat("file_loop_start") == 0.25f && a->getFloat("file_loop_length") == 0.5f &&
+		          a->getInt("record_blend_mode") == 7 && a->getBool("fx_enabled"),
+		      "3. the preset controls come back from the file");
+		check(a && a->getFloat("bpm") == 120.0f, "3. a control outside the preset is not kept");
+		const ParamBus* b = presets.find("/v/b \"q\".mov");
+		check(b && b->getFloat("video_tx") == -1.5f, "3. a filename with quotes comes back");
+		check(presets.find("/w/a.mov") == a, "4. the same filename and size in another folder shares the preset");
+		check(!presets.find("/x/a.mov"), "4. the same filename with another size has none");
+		check(presets.forget("/w/a.mov") && !presets.find("/v/a.mov"), "5. Forget removes the preset");
+		check(!presets.forget("/v/a.mov"), "5. forgetting a Video without a preset changes nothing");
+	}
+	{
+		VideoPresets presets(file, size);
+		check(!presets.find("/v/a.mov") && presets.find("/v/b \"q\".mov"), "5. Forget writes the file at once");
+	}
+	{
+		std::ofstream(file) << "{not json";
+		VideoPresets presets(file, size);
+		check(!presets.find("/v/b \"q\".mov"), "6. a broken file loads as no presets");
+	}
+	{
+		VideoPresets memory({}, size);
+		ParamBus values;
+		check(memory.save("/v/a.mov", values) && memory.find("/v/a.mov"),
+		      "7. a store with no file keeps presets in memory");
+	}
+
+	std::filesystem::remove_all(dir);
+	std::printf("%s (%d failures)\n", failures ? "FAILED" : "ALL PASSED", failures);
+	return failures ? 1 : 0;
+}

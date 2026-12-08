@@ -1,4 +1,5 @@
 #include "control/Instrument.hpp"
+#include "setup/VideoPresets.hpp"
 #include "io/FolderList.hpp"
 #include "io/VideoSource.hpp"
 #include "remote/MemoryWire.hpp"
@@ -31,7 +32,11 @@ struct FakeSource : SourcePort {
 	int webcam = -1;
 	void loadVideo(const std::string& path, float, float) override { loaded = path; }
 	void queueDub(const std::string& path, float, float) override { dubbed = path; }
-	void primePage(const std::vector<std::string>& paths, float, float) override { page = paths; }
+	void primePage(const std::vector<PageVideo>& videos) override {
+		page.clear();
+		for (const PageVideo& v : videos)
+			page.push_back(v.path);
+	}
 	void loadWebcam(int index) override { webcam = index; }
 	void choose(SourceKind) override {}
 	void setPlayback(bool, bool, float, float) override {}
@@ -44,12 +49,13 @@ struct Rig {
 	FakeSource source;
 	FolderList folders;
 	float linkTempo = -1;
+	VideoPresets presets;
 	Instrument instrument;
 	MemoryWire wire;
 	WebInterface web;
 
 	explicit Rig(std::filesystem::path usage = {})
-		: instrument(params, source, folders, [this](float bpm) { linkTempo = bpm; }),
+		: instrument(params, source, folders, presets, [this](float bpm) { linkTempo = bpm; }),
 		  web(wire, std::move(usage)) {}
 
 	WebInterface::Step frame(const WebLive& extra) {
@@ -195,8 +201,7 @@ int main() {
 		check(rig.source.loaded == "/v/b.mov", "next asks the Source to load the next Video");
 		rig.wire.push(R"({"t":"load","name":"a.mov"})");
 		rig.frame();
-		check(rig.source.loaded == "/v/a.mov" && rig.source.dubbed.empty(),
-		      "a tap loads a.mov and does not Commit");
+		check(rig.source.loaded == "/v/a.mov" && rig.source.dubbed.empty(), "a tap loads a.mov and does not Commit");
 		rig.wire.push(R"({"t":"load","name":"zzz.mov"})");
 		rig.frame();
 		check(sentHas(rig.wire, "\"reason\":\"no such video\"") && rig.source.loaded == "/v/a.mov",
@@ -217,8 +222,7 @@ int main() {
 		WebLive live{rig.params, rig.folders};
 		live.exportFailure = "could not start";
 		rig.frame(live);
-		check(sentHas(rig.wire, "\"name\":\"record_enabled\"") &&
-		          sentHas(rig.wire, "\"reason\":\"could not start\"") &&
+		check(sentHas(rig.wire, "\"name\":\"record_enabled\"") && sentHas(rig.wire, "\"reason\":\"could not start\"") &&
 		          lastSnapshot(rig.wire).find(R"("export_error":"could not start")") != std::string::npos,
 		      "an Export failure is rejected and written on the snapshot");
 		int once = rejects(rig.wire);
@@ -269,6 +273,45 @@ int main() {
 		WebInterface::Step step = rig.frame(live);
 		check(step.hasDraw && step.draw == "bytes" && rig.wire.thumb("a.mov") == "jpeg",
 		      "one frame hands the thumbnails to the wire and reads the Draw picture back");
+	}
+
+	{
+		Rig rig;
+		auto videos = dir / "v";
+		std::filesystem::create_directories(videos);
+		std::ofstream(videos / "a.mov") << "aaaa";
+		std::ofstream(videos / "b.mov") << "bbbbbb";
+		rig.instrument.addFolder(videos.string(), {(videos / "a.mov").string(), (videos / "b.mov").string()});
+		rig.params.setInt("source_kind", int(SourceKind::File));
+		rig.params.setString("file_path", (videos / "a.mov").string());
+		rig.frame();
+		const std::string& first = lastSnapshot(rig.wire);
+		check(first.find(R"("preset_saved":false)") != std::string::npos &&
+		          first.find(R"("preset_dirty":false)") != std::string::npos &&
+		          first.find(R"("presets":[])") != std::string::npos,
+		      "a Video without a preset shows none, nothing unsaved, and no catalog marks");
+		rig.wire.push(setFrame("record_blend_mode", "3"));
+		rig.frame();
+		check(lastSnapshot(rig.wire).find(R"("preset_dirty":true)") != std::string::npos,
+		      "changing a preset control shows it unsaved");
+		rig.wire.push(R"({"t":"save_preset"})");
+		rig.frame();
+		const std::string& saved = lastSnapshot(rig.wire);
+		check(saved.find(R"("preset_saved":true)") != std::string::npos &&
+		          saved.find(R"("preset_dirty":false)") != std::string::npos,
+		      "save preset stores the current Video's preset");
+		check(saved.find(R"("presets":["a.mov"])") != std::string::npos, "the catalog marks the Video with a preset");
+		rig.wire.push(R"({"t":"forget_preset"})");
+		rig.frame();
+		const std::string& forgot = lastSnapshot(rig.wire);
+		check(forgot.find(R"("preset_saved":false)") != std::string::npos &&
+		          forgot.find(R"("presets":[])") != std::string::npos,
+		      "forget preset removes it and its catalog mark");
+		rig.params.setInt("source_kind", int(SourceKind::Shader));
+		rig.wire.push(R"({"t":"save_preset"})");
+		rig.frame();
+		check(sentHas(rig.wire, R"({"t":"reject","name":"preset","reason":"not a video"})"),
+		      "save preset is rejected while the Source is not a Video");
 	}
 
 	std::filesystem::remove_all(dir);

@@ -12,8 +12,21 @@ bool same(float a, float b) {
 	return std::fabs(a - b) < 1e-4f;
 }
 
-bool contains(const std::vector<std::string>& paths, const std::string& path) {
-	return std::find(paths.begin(), paths.end(), path) != paths.end();
+bool same(const PageVideo& a, const PageVideo& b) {
+	return a.path == b.path && same(a.loopStart, b.loopStart) && same(a.loopLength, b.loopLength);
+}
+
+bool samePage(const std::vector<PageVideo>& a, const std::vector<PageVideo>& b) {
+	return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+	                  [](const PageVideo& x, const PageVideo& y) { return same(x, y); });
+}
+
+bool contains(const std::vector<PageVideo>& videos, const PageVideo& video) {
+	return std::any_of(videos.begin(), videos.end(), [&](const PageVideo& v) { return same(v, video); });
+}
+
+bool hasPath(const std::vector<PageVideo>& videos, const std::string& path) {
+	return std::any_of(videos.begin(), videos.end(), [&](const PageVideo& v) { return v.path == path; });
 }
 
 } // namespace
@@ -37,22 +50,18 @@ void PageCache::shutdown() {
 	if (worker.joinable()) worker.join();
 }
 
-void PageCache::setPage(std::vector<std::string> paths, float start, float length) {
-	std::vector<std::string> unique;
-	for (std::string& path : paths) {
-		if (!contains(unique, path)) unique.push_back(std::move(path));
+void PageCache::setPage(std::vector<PageVideo> videos) {
+	std::vector<PageVideo> unique;
+	for (PageVideo& video : videos) {
+		if (!hasPath(unique, video.path)) unique.push_back(std::move(video));
 	}
 	{
 		std::lock_guard<std::mutex> lock(mu);
-		bool samePage = unique == wanted && same(start, loopStart) && same(length, loopLength);
-		if (samePage) return;
-		bool sameRange = same(start, loopStart) && same(length, loopLength);
+		if (samePage(unique, wanted)) return;
 		wanted = std::move(unique);
-		loopStart = start;
-		loopLength = length;
 		std::vector<Slot> stay;
 		for (Slot& slot : slots) {
-			if (sameRange && contains(wanted, slot.path))
+			if (contains(wanted, slot.video))
 				stay.push_back(std::move(slot));
 			else if (slot.source)
 				retired.push_back(std::move(slot.source));
@@ -65,9 +74,9 @@ void PageCache::setPage(std::vector<std::string> paths, float start, float lengt
 std::unique_ptr<VideoDecoder> PageCache::take(const std::string& path, float start, float length,
                                               std::vector<unsigned char>& frame, int& w, int& h) {
 	std::lock_guard<std::mutex> lock(mu);
-	if (!same(start, loopStart) || !same(length, loopLength)) return nullptr;
+	PageVideo asked{path, start, length};
 	auto it = std::find_if(slots.begin(), slots.end(),
-	                       [&](const Slot& slot) { return slot.ready && slot.path == path && slot.source; });
+	                       [&](const Slot& slot) { return slot.ready && slot.source && same(slot.video, asked); });
 	if (it == slots.end()) return nullptr;
 	std::unique_ptr<VideoDecoder> out = std::move(it->source);
 	frame = std::move(it->frame);
@@ -75,7 +84,8 @@ std::unique_ptr<VideoDecoder> PageCache::take(const std::string& path, float sta
 	h = it->h;
 	slots.erase(it);
 	// The caller now owns this decoder. Leave it out of the page so it is not opened again beside the live one.
-	wanted.erase(std::remove(wanted.begin(), wanted.end(), path), wanted.end());
+	wanted.erase(std::remove_if(wanted.begin(), wanted.end(), [&](const PageVideo& v) { return v.path == path; }),
+	             wanted.end());
 	return out;
 }
 
@@ -89,30 +99,22 @@ void PageCache::retire(std::unique_ptr<VideoDecoder> src) {
 }
 
 bool PageCache::missing() const {
-	for (const std::string& path : wanted) {
-		bool have = false;
-		for (const Slot& slot : slots)
-			have = have || slot.path == path;
-		if (!have) return true;
-	}
-	return false;
+	return !nextMissing().path.empty();
 }
 
-std::string PageCache::nextMissing() const {
-	for (const std::string& path : wanted) {
+PageVideo PageCache::nextMissing() const {
+	for (const PageVideo& video : wanted) {
 		bool have = false;
 		for (const Slot& slot : slots)
-			have = have || slot.path == path;
-		if (!have) return path;
+			have = have || same(slot.video, video);
+		if (!have) return video;
 	}
-	return {};
+	return {""};
 }
 
 void PageCache::run() {
 	for (;;) {
-		std::string path;
-		float start = 0;
-		float length = 1;
+		PageVideo video{""};
 		std::vector<std::unique_ptr<VideoDecoder>> trash;
 		{
 			std::unique_lock<std::mutex> lock(mu);
@@ -126,15 +128,14 @@ void PageCache::run() {
 				trash.push_back(std::move(held));
 			retired.clear();
 			if (!quit) {
-				path = nextMissing();
-				start = loopStart;
-				length = loopLength;
+				video = nextMissing();
 			}
 		}
 		for (auto& held : trash)
 			if (held) held->stop();
 		if (quit) return;
-		if (path.empty()) continue;
+		if (video.path.empty()) continue;
+		const std::string& path = video.path;
 
 		std::unique_ptr<VideoDecoder> src = makeDecoder();
 		std::vector<unsigned char> frame;
@@ -142,7 +143,7 @@ void PageCache::run() {
 		int h = 0;
 		bool ok = src->startFile(path);
 		if (ok) {
-			LoopRange range = loopRange(start, length);
+			LoopRange range = loopRange(video.loopStart, video.loopLength);
 			src->setLoopRange(range.start, range.end);
 			ok = src->copyFrame(frame, w, h);
 		}
@@ -151,15 +152,14 @@ void PageCache::run() {
 		bool discard = false;
 		{
 			std::lock_guard<std::mutex> lock(mu);
-			bool wantedStill = contains(wanted, path);
-			bool rangeStill = same(start, loopStart) && same(length, loopLength);
+			bool wantedStill = contains(wanted, video);
 			auto existing =
-				std::find_if(slots.begin(), slots.end(), [&](const Slot& slot) { return slot.path == path; });
-			if (quit || !wantedStill || !rangeStill || existing != slots.end())
+				std::find_if(slots.begin(), slots.end(), [&](const Slot& slot) { return slot.video.path == path; });
+			if (quit || !wantedStill || existing != slots.end())
 				discard = true;
 			else {
 				Slot slot;
-				slot.path = path;
+				slot.video = video;
 				if (ok) slot.source = std::move(src);
 				slot.frame = std::move(frame);
 				slot.w = w;

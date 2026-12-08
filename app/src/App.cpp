@@ -34,6 +34,7 @@
 #include "io/Export.hpp"
 #include "remote/WebInterface.hpp"
 #include "setup/SetupStore.hpp"
+#include "setup/VideoPresets.hpp"
 #include <cstdlib>
 #include <vector>
 
@@ -144,7 +145,8 @@ int App::run() {
 	std::vector<std::string> videoPaths;
 	FolderList folders;
 	LinkBridge link;
-	Instrument instrument(params, source, folders, [&link](float bpm) { link.setTempo(bpm); });
+	VideoPresets presets(support / "video-presets.json");
+	Instrument instrument(params, source, folders, presets, [&link](float bpm) { link.setTempo(bpm); });
 	SetupSaver setupSaver(support / "setup.json", 0.2);
 	{
 		PerformanceSetup setup;

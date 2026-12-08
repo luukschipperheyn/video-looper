@@ -1,5 +1,6 @@
 #include "control/Hotkeys.hpp"
 #include "control/Instrument.hpp"
+#include "setup/VideoPresets.hpp"
 #include "io/FolderList.hpp"
 #include "ui/ParamBus.hpp"
 
@@ -19,7 +20,7 @@ struct FakeSource : SourcePort {
 	std::vector<int> webcams;
 	void loadVideo(const std::string& path, float, float) override { loads.push_back(path); }
 	void queueDub(const std::string&, float, float) override {}
-	void primePage(const std::vector<std::string>&, float, float) override {}
+	void primePage(const std::vector<PageVideo>&) override {}
 	void loadWebcam(int index) override { webcams.push_back(index); }
 	void choose(SourceKind) override {}
 	void setPlayback(bool, bool, float, float) override {}
@@ -31,7 +32,8 @@ int main() {
 	ParamBus params;
 	FakeSource source;
 	FolderList folders;
-	Instrument instrument(params, source, folders, {});
+	VideoPresets presets;
+	Instrument instrument(params, source, folders, presets, {});
 	instrument.addFolder("/v", {"/v/a.mov", "/v/b.mov"});
 
 	{

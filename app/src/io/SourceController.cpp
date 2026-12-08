@@ -90,8 +90,8 @@ void SourceController::queueDub(const std::string& path, float loopStart, float 
 	pendingVideo = {true, true, path, loopStart, loopLength};
 }
 
-void SourceController::primePage(const std::vector<std::string>& paths, float loopStart, float loopLength) {
-	pages.setPage(paths, loopStart, loopLength);
+void SourceController::primePage(const std::vector<PageVideo>& videos) {
+	pages.setPage(videos);
 }
 
 void SourceController::loadWebcam(int index) {
@@ -140,15 +140,18 @@ void SourceController::startLoad(const LoadRequest& request) {
 }
 
 bool SourceController::swapInLoaded() {
-	bool isWebcam = false;
-	std::string path;
-	int index = 0;
-	if (!pollSwap(isWebcam, path, index)) return false;
+	LoadRequest swapped;
+	if (!pollSwap(swapped)) return false;
+	bool isWebcam = swapped.what == LoadRequest::What::Webcam;
 	std::swap(webcam, spareWebcam);
 	std::swap(fileSrc, spareFile);
 	webcamActive = isWebcam;
 	fileActive = !isWebcam;
 	reportedKind = isWebcam ? SourceKind::Webcam : SourceKind::File;
+	if (!isWebcam) {
+		playStart = swapped.loopStart;
+		playLength = swapped.loopLength;
+	}
 	cancelCommit();
 	presentFrame(spareFrame, spareW, spareH);
 	{
@@ -233,6 +236,8 @@ bool SourceController::installReady(const std::string& path, float loopStart, fl
 	if (fileActive) pages.retire(std::move(fileSrc));
 	fileSrc = std::move(ready);
 	fileActive = true;
+	playStart = loopStart;
+	playLength = loopLength;
 	reportedKind = SourceKind::File;
 	committedPath = path;
 	committedWebcam = false;
@@ -296,7 +301,7 @@ void SourceController::resolveLoad(uint64_t id, bool ok, std::string why) {
 	loadReason = std::move(why);
 }
 
-bool SourceController::pollSwap(bool& outWebcam, std::string& outPath, int& outWebcamIndex) {
+bool SourceController::pollSwap(LoadRequest& swapped) {
 	std::lock_guard<std::mutex> lock(loadMutex);
 	if (loadPhase != LoadPhase::Ready) return false;
 	loadPhase = LoadPhase::Idle;
@@ -305,9 +310,7 @@ bool SourceController::pollSwap(bool& outWebcam, std::string& outPath, int& outW
 		committedWebcamIndex = loadPending.webcamIndex;
 	else
 		committedPath = loadPending.path;
-	outWebcam = committedWebcam;
-	outPath = committedPath;
-	outWebcamIndex = committedWebcamIndex;
+	swapped = loadPending;
 	return true;
 }
 

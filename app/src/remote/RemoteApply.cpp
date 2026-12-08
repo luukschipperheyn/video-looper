@@ -39,7 +39,7 @@ std::string jsonNumber(float v) {
 
 std::string remoteSnapshot(const ParamBus& params, const RemoteLive& live, const std::vector<std::string>& videos,
                            const std::vector<std::string>& folders, bool catalog, const std::string& sourceError,
-                           const std::string& exportError) {
+                           const std::string& exportError, const std::vector<std::string>& presets) {
 	std::string out = "{\"t\":\"snapshot\"";
 	for (const Control& c : kControls) {
 		if (c.web == Web::Hidden) continue;
@@ -68,7 +68,9 @@ std::string remoteSnapshot(const ParamBus& params, const RemoteLive& live, const
 	       ",\"cue\":" + (live.cue ? "true" : "false") + ",\"erase\":" + (live.erase ? "true" : "false") +
 	       ",\"video\":" + jsonString(video) + ",\"source_error\":" + jsonString(sourceError) +
 	       ",\"export_error\":" + jsonString(exportError) +
-	       ",\"loop_w\":" + std::to_string(kLoopWidth) + ",\"loop_h\":" + std::to_string(kLoopHeight);
+	       ",\"preset_saved\":" + (live.presetSaved ? "true" : "false") +
+	       ",\"preset_dirty\":" + (live.presetDirty ? "true" : "false") + ",\"loop_w\":" + std::to_string(kLoopWidth) +
+	       ",\"loop_h\":" + std::to_string(kLoopHeight);
 	if (!catalog) return out + "}";
 	out += ",\"videos\":[";
 	for (size_t i = 0; i < videos.size(); ++i)
@@ -76,6 +78,9 @@ std::string remoteSnapshot(const ParamBus& params, const RemoteLive& live, const
 	out += "],\"folders\":[";
 	for (size_t i = 0; i < folders.size(); ++i)
 		out += (i ? "," : "") + jsonString(folders[i]);
+	out += "],\"presets\":[";
+	for (size_t i = 0; i < presets.size(); ++i)
+		out += (i ? "," : "") + jsonString(presets[i]);
 	return out + "]}";
 }
 

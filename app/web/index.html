@@ -152,6 +152,7 @@ button:disabled{opacity:.35}
 .vc.cur .th{border-color:var(--cue)}
 .vc.cur .nm{color:var(--cue);font-weight:600}
 .vc.press .th{transform:scale(.94)}
+.vc.preset .th::after{content:'';position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 2px #000a}
 .vgrid.inactive .vc{opacity:.4}
 .vempty{grid-column:1/-1;padding:20px;color:var(--faint);font-size:12px;text-align:center}
 .vover{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:#0d0f10ee;border:1px solid var(--line2);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;align-items:center;font-size:12px;color:var(--dim);z-index:2;text-align:center;max-width:90%}
@@ -229,6 +230,8 @@ button:disabled{opacity:.35}
 .drawer .panel.adsr{height:300px}
 .blendpick{display:flex;flex-direction:column;gap:4px}
 #mid-error{color:var(--amber);padding:0 4px}
+.ph .btn.sm{height:28px;padding:0 10px;font-size:12px}
+.pdot{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 6px var(--amber);flex:none}
 </style>
 </head>
 <body>
@@ -672,10 +675,9 @@ function tapVideo(name) {
 }
 
 function primePage() {
-	if (model.locked("file_loop_start") || model.locked("file_loop_length")) return;
 	const start = state.page * state.pageSize;
 	const names = state.videos.slice(start, start + state.pageSize);
-	const key = names.join("\n") + "@" + valueOf("file_loop_start", 0) + "," + valueOf("file_loop_length", 1);
+	const key = names.join("\n");
 	if (key === primedKey || !openSocket()) return;
 	primedKey = key;
 	sendRaw({ t: "page", names: names });
@@ -794,8 +796,13 @@ const loopTog = makeTog("Loop");
 const pauseTog = makeTog("Pause");
 loopTog.el.addEventListener("click", () => pickBool("file_loop"));
 pauseTog.el.addEventListener("click", () => pickBool("file_paused"));
+const presetDot = h("span.pdot", { title: "Unsaved changes to this Video's preset" });
+const savePresetBtn = h("button.btn.sm", { type: "button" }, "Save preset");
+const forgetPresetBtn = h("button.btn.sm", { type: "button" }, "Forget");
+savePresetBtn.addEventListener("click", () => { model.preset("save"); paint(); });
+forgetPresetBtn.addEventListener("click", () => { model.preset("forget"); paint(); });
 const loopPanel = h("div.panel.lrange", null,
-	h("div.ph", null, h("span.pt", null, "Video loop"), h("div.sp"), h("span.hint", null, "start"), loopStartOut, h("span.hint", null, "length"), loopLenOut),
+	h("div.ph", null, h("span.pt", null, "Video loop"), presetDot, h("div.sp"), h("span.hint", null, "start"), loopStartOut, h("span.hint", null, "length"), loopLenOut, savePresetBtn, forgetPresetBtn),
 	loopTrack,
 	h("div.row", null, runSeg.el, h("div.sp"), loopTog.el, pauseTog.el));
 
@@ -1557,7 +1564,10 @@ function paintVideos() {
 		grid.append(sourceOver);
 	}
 	const kind = Number(state.local.source_kind);
-	for (const cell of grid.querySelectorAll(".vc")) cell.classList.toggle("cur", kind === 1 && cell.dataset.name === state.remote.video);
+	for (const cell of grid.querySelectorAll(".vc")) {
+		cell.classList.toggle("cur", kind === 1 && cell.dataset.name === state.remote.video);
+		cell.classList.toggle("preset", state.presets.includes(cell.dataset.name));
+	}
 	const total = state.videos.length;
 	const start = state.page * state.pageSize;
 	pageLabel.textContent = total ? (start + 1) + "–" + Math.min(total, start + state.pageSize) + " / " + total : "0";
@@ -1693,6 +1703,10 @@ function paint() {
 	paintTog(pauseTog, state.local.file_paused, state.local.file_paused ? "on" : "off");
 	const sourceKind = Number(state.local.source_kind);
 	loopPanel.classList.toggle("dimmed", Number.isFinite(sourceKind) && sourceKind !== 1);
+	const onVideo = linkUp() && sourceKind === 1 && !!state.remote.video;
+	savePresetBtn.disabled = !onVideo;
+	forgetPresetBtn.disabled = !onVideo || !state.remote.preset_saved;
+	presetDot.hidden = !onVideo || !state.remote.preset_dirty;
 	paintTog(aspectTog, state.local.video_aspect, state.local.video_aspect ? "on" : "off");
 	paintTog(barsTog, state.local.video_bars, state.local.video_bars ? "on" : "off");
 	paintTog(aspectSetup, state.local.video_aspect, state.local.video_aspect ? "on" : "off");

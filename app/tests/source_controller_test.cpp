@@ -35,6 +35,8 @@ struct World {
 	std::vector<std::string> stopped;
 	std::vector<std::string> restarted;
 	std::vector<std::string> grabbed;
+	// Every loop range a Video was set to, as "path start end".
+	std::vector<std::string> ranges;
 
 	void hold(const std::string& path) {
 		std::lock_guard<std::mutex> lock(mu);
@@ -77,7 +79,12 @@ struct FakeVideo : VideoDecoder {
 	}
 	void setPaused(bool p) override { paused = p; }
 	void setLoop(bool l) override { loop = l; }
-	void setLoopRange(float, float) override {}
+	void setLoopRange(float start, float end) override {
+		char buf[32];
+		std::snprintf(buf, sizeof buf, " %g %g", start, end);
+		std::lock_guard<std::mutex> lock(world.mu);
+		world.ranges.push_back(path + buf);
+	}
 	void restartAtLoopStart() override {
 		std::lock_guard<std::mutex> lock(world.mu);
 		world.restarted.push_back(path);
@@ -217,8 +224,8 @@ int main() {
 		source.loadVideo("/v/d.mov", 0, 1);
 		source.tick(1.0 / 60.0);
 		world.release("/v/c.mov");
-		check(tickUntil(source, swapped) && source.status().path == "/v/d.mov" &&
-		          !swapsWithin(source, 20) && source.status().path == "/v/d.mov",
+		check(tickUntil(source, swapped) && source.status().path == "/v/d.mov" && !swapsWithin(source, 20) &&
+		          source.status().path == "/v/d.mov",
 		      "3. a newer request wins over one still opening");
 
 		world.broken.insert("/v/bad.mov");
@@ -262,11 +269,9 @@ int main() {
 
 		world.broken.insert("/v/bad.mov");
 		source.queueDub("/v/bad.mov", 0, 1);
-		check(tickUntil(source, [&] { return !source.takeLoadFailure().empty(); }),
-		      "7. a Dub of a broken Video fails");
+		check(tickUntil(source, [&] { return !source.takeLoadFailure().empty(); }), "7. a Dub of a broken Video fails");
 		source.loadVideo("/v/a.mov", 0, 1);
-		check(tickUntil(source, swapped) && !source.committing() && !swapsWithin(source, 5) &&
-		          !source.committing(),
+		check(tickUntil(source, swapped) && !source.committing() && !swapsWithin(source, 5) && !source.committing(),
 		      "7. the failed Dub does not Commit the next Video that loads");
 
 		source.queueDub("/v/long.mov", 0, 1);
@@ -276,9 +281,8 @@ int main() {
 		source.loadVideo("/v/a.mov", 0, 1);
 		source.tick(1.0 / 60.0);
 		bool stillCommitting = source.committing();
-		check(tickUntil(source, swapped) && stillCommitting && !source.committing() &&
-		          params.getBool("file_loop") && params.getBool("file_paused") &&
-		          source.status().path == "/v/a.mov",
+		check(tickUntil(source, swapped) && stillCommitting && !source.committing() && params.getBool("file_loop") &&
+		          params.getBool("file_paused") && source.status().path == "/v/a.mov",
 		      "8. loading another Video ends the Commit when it swaps in, and those controls stay");
 
 		source.queueDub("/v/long.mov", 0, 1);
@@ -298,7 +302,7 @@ int main() {
 		FakePicture picture;
 		SourceController source(picture, fakes(world));
 
-		source.primePage({"/v/p.mov", "/v/q.mov"}, 0, 1);
+		source.primePage({{"/v/p.mov", 0, 1}, {"/v/q.mov", 0, 1}});
 		check(waitFor([&] {
 				  return world.count(&World::opened, "/v/p.mov") == 1 && world.count(&World::opened, "/v/q.mov") == 1;
 			  }),
@@ -319,9 +323,47 @@ int main() {
 		source.tick(1.0 / 60.0);
 		check(!source.status().swapped, "11. a Video opened ahead at another loop range is loaded afresh");
 		world.release("/v/q.mov");
-		check(tickUntil(source, [&] { return source.status().swapped; }) &&
-		          source.status().path == "/v/q.mov" && !source.committing(),
+		check(tickUntil(source, [&] { return source.status().swapped; }) && source.status().path == "/v/q.mov" &&
+		          !source.committing(),
 		      "11. and swaps in when that load is ready, ending the Commit");
+	}
+
+	{
+		World world;
+		FakePicture picture;
+		SourceController source(picture, fakes(world));
+
+		source.primePage({{"/v/p.mov", 0.5f, 0.25f}, {"/v/q.mov", 0.25f, 0.5f}});
+		check(waitFor([&] {
+				  return world.count(&World::ranges, "/v/p.mov 0.5 0.75") == 1 &&
+			             world.count(&World::ranges, "/v/q.mov 0.25 0.75") == 1;
+			  }),
+		      "18. each Video on a page opens at its own loop range");
+		std::this_thread::sleep_for(std::chrono::milliseconds(30));
+		world.hold("/v/p.mov");
+		world.hold("/v/q.mov");
+		source.loadVideo("/v/p.mov", 0.5f, 0.25f);
+		source.tick(1.0 / 60.0);
+		check(source.status().swapped && source.status().path == "/v/p.mov",
+		      "18. a Video asked for at the range it was opened at swaps in on that tick");
+		source.loadVideo("/v/q.mov", 0, 1);
+		source.tick(1.0 / 60.0);
+		check(!source.status().swapped, "18. a Video asked for at another range is loaded afresh");
+		world.release("/v/p.mov");
+		world.release("/v/q.mov");
+	}
+
+	{
+		World world;
+		FakePicture picture;
+		SourceController source(picture, fakes(world));
+		auto swapped = [&] { return source.status().swapped; };
+
+		source.setPlayback(true, false, 0, 1);
+		source.loadVideo("/v/a.mov", 0.5f, 0.25f);
+		check(tickUntil(source, swapped) && world.count(&World::ranges, "/v/a.mov 0 1") == 0 &&
+		          world.count(&World::ranges, "/v/a.mov 0.5 0.75") >= 1,
+		      "19. a Video that swaps in plays at the range it was loaded at, not the earlier playback range");
 	}
 
 	{
@@ -372,8 +414,8 @@ int main() {
 		      "15. a Video is the Source before the webcam");
 		source.loadWebcam(2);
 		check(tickUntil(source, swapped) && source.status().kind == SourceKind::Webcam &&
-		          source.status().webcamIndex == 2 && source.status().swapped && source.status().path == "/v/keep.mov" &&
-		          picture.width == 8,
+		          source.status().webcamIndex == 2 && source.status().swapped &&
+		          source.status().path == "/v/keep.mov" && picture.width == 8,
 		      "15. a webcam becomes the Source with its index and keeps the previous Video path");
 		source.tick(1.0 / 60.0);
 		check(!source.status().swapped && source.frameWidth() == 8 && source.frameHeight() == 6,
@@ -419,8 +461,9 @@ int main() {
 		saver.observe(captureSetup(params, folders), 1.0);
 		saver.flush();
 		PerformanceSetup mid;
-		check(readSetup(dir / "setup.json", mid) && mid.values.getBool("file_loop") && mid.values.getBool("file_paused") &&
-		          mid.values.getString("file_path") == "/v/mid.mov" && source.status().path == "/v/mid.mov",
+		check(readSetup(dir / "setup.json", mid) && mid.values.getBool("file_loop") &&
+		          mid.values.getBool("file_paused") && mid.values.getString("file_path") == "/v/mid.mov" &&
+		          source.status().path == "/v/mid.mov",
 		      "17. quitting mid-Commit keeps file_loop and file_paused in the saved setup");
 
 		source.choose(SourceKind::Black);
@@ -431,7 +474,8 @@ int main() {
 		saver.observe(captureSetup(params, folders), 2.0);
 		saver.flush();
 		PerformanceSetup done;
-		check(readSetup(dir / "setup.json", done) && done.values.getBool("file_loop") && done.values.getBool("file_paused"),
+		check(readSetup(dir / "setup.json", done) && done.values.getBool("file_loop") &&
+		          done.values.getBool("file_paused"),
 		      "17. quitting after the Commit keeps file_loop and file_paused in the saved setup");
 		std::filesystem::remove_all(dir);
 	}

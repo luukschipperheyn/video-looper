@@ -1,4 +1,5 @@
 #include "control/Instrument.hpp"
+#include "setup/VideoPresets.hpp"
 #include "io/FolderList.hpp"
 #include "io/SourceController.hpp"
 #include "io/VideoSource.hpp"
@@ -184,14 +185,17 @@ int main() {
 		ParamBus params;
 		SourceController source(picture, fakes(world));
 		FolderList folders;
-		Instrument instrument(params, source, folders, {});
+		VideoPresets presets({}, [](const std::string&) -> std::optional<std::uintmax_t> { return 1; });
+		ParamBus noLoop;
+		noLoop.setBool("file_loop", false);
+		presets.save("/v/short.mov", noLoop);
+		Instrument instrument(params, source, folders, presets, {});
 		world.frames["/v/short.mov"] = 30;
 		instrument.addFolder("/v", {"/v/short.mov"});
-		instrument.setSwitch("file_loop", false);
 		check(instrument.dubVideoNamed("short.mov").ok &&
 		          framesUntil(source, instrument, [&] { return source.committing(); }) &&
 		          source.commitVideo() == "/v/short.mov" && !params.getBool("file_loop"),
-		      "1. a Dub Commits on the tick its Video swaps in, and file_loop stays off");
+		      "1. a Dub Commits on the tick its Video swaps in, and its preset's file_loop off stays");
 		instrument.setNumber("source_kind", int(SourceKind::Black));
 		frame(source, instrument);
 		check(!source.committing() && world.count(&World::stopped, "/v/short.mov") == 1 &&
@@ -206,7 +210,8 @@ int main() {
 		ParamBus params;
 		SourceController source(picture, fakes(world));
 		FolderList folders;
-		Instrument instrument(params, source, folders, {});
+		VideoPresets presets;
+		Instrument instrument(params, source, folders, presets, {});
 		world.hold("/v/opening.mov");
 		instrument.setText("file_path", "/v/opening.mov");
 		frame(source, instrument);
@@ -231,7 +236,8 @@ int main() {
 		ParamBus params;
 		SourceController source(picture, fakes(world));
 		FolderList folders;
-		Instrument instrument(params, source, folders, {});
+		VideoPresets presets;
+		Instrument instrument(params, source, folders, presets, {});
 		instrument.setText("file_path", "/v/draw.mov");
 		instrument.setNumber("source_kind", int(SourceKind::Draw));
 		bool swapped = false;
@@ -253,7 +259,8 @@ int main() {
 		ParamBus params;
 		SourceController source(picture, fakes(world));
 		FolderList folders;
-		Instrument instrument(params, source, folders, {});
+		VideoPresets presets;
+		Instrument instrument(params, source, folders, presets, {});
 		instrument.setText("file_path", "/v/black.mov");
 		instrument.setNumber("source_kind", int(SourceKind::Black));
 		bool swapped = false;
@@ -275,15 +282,16 @@ int main() {
 		ParamBus params;
 		SourceController source(picture, fakes(world));
 		FolderList folders;
-		Instrument instrument(params, source, folders, {});
+		VideoPresets presets;
+		Instrument instrument(params, source, folders, presets, {});
 		instrument.setNumber("webcam_index", 4);
 		instrument.setText("file_path", "/v/cam.mov");
 		instrument.setNumber("source_kind", int(SourceKind::Webcam));
 		check(framesUntil(source, instrument,
 		                  [&] {
-			                  return source.status().swapped && source.status().kind == SourceKind::Webcam &&
+							  return source.status().swapped && source.status().kind == SourceKind::Webcam &&
 			                         source.status().webcamIndex == 4;
-		                  }) &&
+						  }) &&
 		          world.count(&World::opened, "/v/cam.mov") == 0 && world.lastCamera() == 4,
 		      "9. choosing a webcam before a Video starts loads that camera and the Video stays closed");
 	}
@@ -294,7 +302,8 @@ int main() {
 		ParamBus params;
 		SourceController source(picture, fakes(world));
 		FolderList folders;
-		Instrument instrument(params, source, folders, {});
+		VideoPresets presets;
+		Instrument instrument(params, source, folders, presets, {});
 		params.setInt("source_kind", int(SourceKind::File));
 		params.setString("file_path", "/v/saved.mov");
 		params.setFloat("file_loop_start", 0.2f);
@@ -310,7 +319,8 @@ int main() {
 		instrument.setText("file_path", "/v/other.mov");
 		check(framesUntil(source, instrument,
 		                  [&] { return source.status().swapped && source.status().path == "/v/other.mov"; }) &&
-		          params.getString("file_path") == "/v/other.mov" && params.getInt("source_kind") == int(SourceKind::File) &&
+		          params.getString("file_path") == "/v/other.mov" &&
+		          params.getInt("source_kind") == int(SourceKind::File) &&
 		          world.count(&World::opened, "/v/other.mov") == 1,
 		      "4. setting file_path while a Video is playing reloads that Video");
 
@@ -329,25 +339,29 @@ int main() {
 		ParamBus params;
 		SourceController source(picture, fakes(world));
 		FolderList folders;
-		Instrument instrument(params, source, folders, {});
+		VideoPresets presets;
+		Instrument instrument(params, source, folders, presets, {});
 		int before = world.cameraCount();
 		instrument.setNumber("webcam_index", 4);
-		for (int i = 0; i < 5; ++i) frame(source, instrument);
+		for (int i = 0; i < 5; ++i)
+			frame(source, instrument);
 		check(world.cameraCount() == before && params.getInt("webcam_index") == 4 &&
 		          source.status().kind != SourceKind::Webcam && params.getInt("source_kind") != int(SourceKind::Webcam),
 		      "6. webcam_index while the Source is not a webcam does not load one");
 
 		instrument.setNumber("source_kind", int(SourceKind::Webcam));
-		check(framesUntil(source, instrument, [&] {
-			      return source.status().swapped && source.status().kind == SourceKind::Webcam &&
-			             source.status().webcamIndex == 4;
-		      }) && params.getInt("source_kind") == int(SourceKind::Webcam) && params.getInt("webcam_index") == 4,
+		check(framesUntil(source, instrument,
+		                  [&] {
+							  return source.status().swapped && source.status().kind == SourceKind::Webcam &&
+			                         source.status().webcamIndex == 4;
+						  }) &&
+		          params.getInt("source_kind") == int(SourceKind::Webcam) && params.getInt("webcam_index") == 4,
 		      "6. choosing the webcam loads the current index");
 
 		instrument.setNumber("webcam_index", 1);
-		check(framesUntil(source, instrument, [&] {
-			      return source.status().swapped && source.status().webcamIndex == 1;
-		      }) && world.lastCamera() == 1 && params.getInt("webcam_index") == 1 &&
+		check(framesUntil(source, instrument,
+		                  [&] { return source.status().swapped && source.status().webcamIndex == 1; }) &&
+		          world.lastCamera() == 1 && params.getInt("webcam_index") == 1 &&
 		          params.getInt("source_kind") == int(SourceKind::Webcam),
 		      "6. webcam_index while a webcam is the Source loads that index");
 	}
