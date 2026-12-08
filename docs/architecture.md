@@ -39,6 +39,7 @@ Build/run commands: see `README.md`. Bundle camera privacy: `NSCameraUsageDescri
 | Path | Role |
 |------|------|
 | `app/src/App.cpp` | GLFW/ImGui lifecycle and main loop orchestration. One call a frame asks Export to take the frame that is due |
+| `app/src/util/TrackingFrames.*` | Runs the frame from a timer while AppKit tracks a menu or a window resize or move, when the main loop is stopped |
 | `app/src/control/ControlTable.hpp` | Every control once: name, type, default, range, whether the Web interface sees or sets it, whether it is saved, whether it is in a Video preset |
 | `app/src/control/Instrument.*` | Carries out what a performer asks for from any surface: set a control (clamped), Panic, Prev/Next/random Video, load, Dub, choose a folder or the webcam, Save preset, Forget. It records `SourceStatus` into the controls. `SourcePort` is what it asks of the Source |
 | `app/src/control/ConnectCard.*` | One frame of the connect card rule: the first time the Web interface has a client after launch, it asks the Instrument to turn `show_card` off, once. Tested in `app/tests/connect_card_test.cpp` |
@@ -77,7 +78,7 @@ Build/run commands: see `README.md`. Bundle camera privacy: `NSCameraUsageDescri
 
 ## Main-loop stages
 
-Order inside `App::run`’s `while`, each frame:
+Order inside `App::run`’s `while`, each frame. The frame keeps running while a menu is open or the window is being resized: `TrackingFrames` runs it from a timer about 60 times a second.
 
 1. **Poll** GLFW events  
 2. **Hotkeys** (see UI + hotkeys). They run from the keys that are down. ImGui `WantCaptureKeyboard` means a text field has focus, and then no hotkey fires and Space and C do not open the Overdub gate or Cue  

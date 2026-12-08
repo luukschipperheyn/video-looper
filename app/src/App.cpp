@@ -23,6 +23,7 @@
 #include "ui/ParamBus.hpp"
 #include "ui/ConnectCardView.hpp"
 #include "ui/MacMenus.hpp"
+#include "util/TrackingFrames.hpp"
 #include "clock/Clock.hpp"
 #include "io/DrawImage.hpp"
 #include "io/VideoSource.hpp"
@@ -184,9 +185,10 @@ int App::run() {
 	bool cardUrlToken = false;
 	MacMenus menus(params, instrument, web, link, folders);
 
-	while (!glfwWindowShouldClose(window)) {
-		glfwPollEvents();
-
+	// One frame, from the hotkeys to the swap. The main loop runs it after each poll; TrackingFrames runs it while
+	// a menu is open or the window is being resized.
+	auto runFrame = [&] {
+		glfwMakeContextCurrent(window);
 		KeysDown down;
 		HotkeyHolds levels;
 		auto keyDown = [&](int key) { return glfwGetKey(window, key) == GLFW_PRESS; };
@@ -414,6 +416,14 @@ int App::run() {
 
 		setupSaver.observe(captureSetup(params, folders), now);
 		glfwSwapBuffers(window);
+	};
+
+	{
+		TrackingFrames tracking(runFrame);
+		while (!glfwWindowShouldClose(window)) {
+			glfwPollEvents();
+			runFrame();
+		}
 	}
 
 	setupSaver.flush();

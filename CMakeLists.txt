@@ -62,6 +62,7 @@ add_executable(video_looper MACOSX_BUNDLE
   app/src/io/FolderList.cpp
   app/src/io/VideoThumbs.mm
   app/src/util/MacFileDialog.mm
+  app/src/util/TrackingFrames.mm
   app/src/remote/RemoteSession.cpp
   app/src/remote/RemoteApply.cpp
   app/src/remote/Inbound.cpp
