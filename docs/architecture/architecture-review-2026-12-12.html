@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Architecture review for video-looper-cpp</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose", deterministicIds: true });
+</script>
+<style>
+  .seam { stroke-dasharray: 4 4; }
+  .leak { stroke: #dc2626; }
+  .deep { background: linear-gradient(135deg, #0f172a, #1e293b); color: #f8fafc; }
+  .lbl { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; }
+  .diagram { min-height: 320px; }
+  .dashed-seam { border-top: 2px dashed #64748b; }
+</style>
+</head>
+<body class="bg-stone-50 text-slate-900 font-sans">
+<main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+
+<header class="space-y-4">
+  <p class="lbl text-slate-500">Architecture review · 2026-12-12</p>
+  <h1 class="font-serif text-4xl">video-looper-cpp</h1>
+  <p class="text-sm text-slate-600 max-w-3xl">Analysed <span class="font-mono">origin/main</span> at <span class="font-mono">3754472</span>. <span class="font-mono">markers-and-loops</span> and <span class="font-mono">web-english</span> are already on main (squash-merged as #49 and #47). <span class="font-mono">native-ui-cleanup</span> is 4 commits ahead and not merged: it replaces the ImGui Controls window with Mac menus, so the Mac controls are left out of this review. Hot spots over the last 47 commits: <span class="font-mono">App.cpp</span> (28), <span class="font-mono">index.html</span> (21), <span class="font-mono">remote_session_test.cpp</span> (19), <span class="font-mono">SourceController</span> (15), <span class="font-mono">RemoteSession / RemoteApply</span> (14).</p>
+  <div class="flex flex-wrap gap-6 text-xs text-slate-600 items-center">
+    <span class="flex items-center gap-2"><span class="inline-block w-6 h-4 border-2 border-slate-500 bg-white"></span>module</span>
+    <span class="flex items-center gap-2"><svg width="32" height="8"><line x1="0" y1="4" x2="32" y2="4" stroke="#64748b" stroke-width="2" class="seam"/></svg>seam</span>
+    <span class="flex items-center gap-2"><svg width="32" height="8"><line x1="0" y1="4" x2="32" y2="4" stroke-width="2" class="leak"/></svg>leakage</span>
+    <span class="flex items-center gap-2"><span class="inline-block w-6 h-4 deep border-2 border-slate-900"></span>deep module</span>
+  </div>
+</header>
+
+<section id="candidates" class="space-y-10">
+
+<!-- 1 -->
+<article id="frame" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-3">1 · Deepen the frame of the Instrument</h2>
+    <span class="rounded-full bg-emerald-100 text-emerald-800 text-xs px-2 py-0.5">Strong</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 text-xs px-2 py-0.5">local-substitutable</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-600 grid sm:grid-cols-2 gap-x-6">
+    <li>app/src/App.cpp (428 lines, 28 commits)</li>
+    <li>app/src/looper/OverdubGate.*</li>
+    <li>app/src/looper/LooperEngine.* · LoopPlan.*</li>
+    <li>app/src/gl/PictureChoice.* · Compositor.*</li>
+    <li>app/src/gl/FxPipeline.* · io/Export.*</li>
+    <li>app/src/clock/Clock.hpp · link/LinkBridge.*</li>
+  </ul>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+      <p class="lbl text-slate-500 mb-2">Before: App wires every frame by hand</p>
+      <pre class="mermaid">
+flowchart LR
+  App["App::run<br/>(untested wiring)"]
+  App --> G[OverdubGate ✓]
+  App --> P[planLoop ✓]
+  App --> C[choosePictures ✓]
+  App -.-> X["placement · gate settings<br/>read fps · picture moment<br/>shown* carry-over<br/>(only in App)"]
+  App --> E[Export ✓]
+  App -.->|sets bpm| PB[(controls)]
+  classDef leak stroke:#dc2626,stroke-width:2px,color:#991b1b;
+  class X,PB leak
+      </pre>
+    </div>
+    <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram flex flex-col">
+      <p class="lbl text-slate-500 mb-2">After: one module per frame, GL behind a port</p>
+      <div class="flex-1 flex flex-col gap-3 justify-center">
+        <div class="rounded border-2 border-slate-400 bg-white px-3 py-2 lbl text-slate-600 text-center">App · windows, ImGui, swap</div>
+        <div class="dashed-seam"></div>
+        <div class="deep rounded-lg border-4 border-slate-900 p-4">
+          <p class="lbl text-slate-300 mb-2">frame(dt, holds) → what was shown</p>
+          <div class="grid grid-cols-3 gap-2 text-[0.65rem] text-slate-400">
+            <span class="border border-slate-600 rounded px-1">Overdub gate</span>
+            <span class="border border-slate-600 rounded px-1">Loop plan</span>
+            <span class="border border-slate-600 rounded px-1">picture choice</span>
+            <span class="border border-slate-600 rounded px-1">placement</span>
+            <span class="border border-slate-600 rounded px-1">tempo → read fps</span>
+            <span class="border border-slate-600 rounded px-1">Export cadence</span>
+          </div>
+        </div>
+        <div class="dashed-seam"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="rounded border-2 border-slate-400 bg-white px-2 py-1 lbl text-slate-600 text-center">GL adapter</div>
+          <div class="rounded border-2 border-slate-400 bg-white px-2 py-1 lbl text-slate-600 text-center">fake picture (tests)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p><strong>Problem:</strong> the pure pieces are tested, but the order they run in and the values that pass between them live only in <span class="font-mono">App::run</span>, the most-changed file, with no test surface.</p>
+  <p><strong>Solution:</strong> move the per-frame path (Source tick, record, tempo, Overdub gate, Loop step, Audition, Program, Export) into one module that App calls once a frame, with the GL work behind a picture port.</p>
+  <ul class="list-disc pl-6 text-sm text-slate-700">
+    <li>locality: frame order lives in one module</li>
+    <li>tests drive whole frames, no window</li>
+    <li>Erase, Bake FX, Cue wiring become testable</li>
+    <li>App shrinks to windows and ImGui</li>
+    <li>two adapters: GL and fake picture</li>
+  </ul>
+</article>
+
+<!-- 2 -->
+<article id="holds" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-3">2 · Lift the pad hold timing above the Wire seam</h2>
+    <span class="rounded-full bg-emerald-100 text-emerald-800 text-xs px-2 py-0.5">Strong</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 text-xs px-2 py-0.5">ports &amp; adapters</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-600 grid sm:grid-cols-2 gap-x-6">
+    <li>app/src/remote/Wire.hpp (13 methods)</li>
+    <li>app/src/remote/RemoteSession.* (601 lines)</li>
+    <li>app/src/remote/MemoryWire.*</li>
+    <li>app/src/remote/WebInterface.*</li>
+  </ul>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+      <p class="lbl text-slate-500 mb-3">Before: the silence window lives in both adapters</p>
+      <svg viewBox="0 0 340 260" class="w-full">
+        <rect x="90" y="10" width="160" height="44" fill="#fff" stroke="#64748b" stroke-width="2"/>
+        <text x="170" y="37" text-anchor="middle" font-size="11" fill="#334155">WEB INTERFACE</text>
+        <line x1="10" y1="80" x2="330" y2="80" stroke="#64748b" stroke-width="2" class="seam"/>
+        <text x="330" y="74" text-anchor="end" font-size="9" fill="#64748b">Wire · pads() · setSilenceWindow()</text>
+        <rect x="15" y="100" width="145" height="140" fill="#fff" stroke="#64748b" stroke-width="2"/>
+        <text x="87" y="120" text-anchor="middle" font-size="11" fill="#334155">REMOTESESSION</text>
+        <rect x="28" y="175" width="120" height="50" fill="#fee2e2" stroke="#dc2626"/>
+        <text x="88" y="196" text-anchor="middle" font-size="10" fill="#991b1b">hold times + silence</text>
+        <text x="88" y="211" text-anchor="middle" font-size="9" fill="#991b1b">per client, injectable clock</text>
+        <rect x="180" y="100" width="145" height="140" fill="#fff" stroke="#64748b" stroke-width="2"/>
+        <text x="252" y="120" text-anchor="middle" font-size="11" fill="#334155">MEMORYWIRE</text>
+        <rect x="193" y="175" width="120" height="50" fill="#fee2e2" stroke="#dc2626"/>
+        <text x="253" y="196" text-anchor="middle" font-size="10" fill="#991b1b">hold times + silence</text>
+        <text x="253" y="211" text-anchor="middle" font-size="9" fill="#991b1b">one client, real clock</text>
+        <line x1="148" y1="200" x2="193" y2="200" class="leak" stroke-width="2"/>
+      </svg>
+    </div>
+    <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+      <p class="lbl text-slate-500 mb-3">After: adapters report pings; one module decides</p>
+      <svg viewBox="0 0 340 260" class="w-full">
+        <rect x="60" y="10" width="220" height="70" fill="#0f172a" stroke="#0f172a" stroke-width="4"/>
+        <text x="170" y="38" text-anchor="middle" font-size="11" fill="#f8fafc">WEB INTERFACE</text>
+        <text x="170" y="58" text-anchor="middle" font-size="9" fill="#94a3b8">hold times · silence · Panic</text>
+        <line x1="10" y1="110" x2="330" y2="110" stroke="#64748b" stroke-width="2" class="seam"/>
+        <text x="330" y="104" text-anchor="end" font-size="9" fill="#64748b">Wire · messages incl. hold pings</text>
+        <rect x="15" y="140" width="145" height="70" fill="#fff" stroke="#64748b" stroke-width="2"/>
+        <text x="87" y="180" text-anchor="middle" font-size="11" fill="#334155">REMOTESESSION</text>
+        <rect x="180" y="140" width="145" height="70" fill="#fff" stroke="#64748b" stroke-width="2"/>
+        <text x="252" y="180" text-anchor="middle" font-size="11" fill="#334155">MEMORYWIRE</text>
+      </svg>
+    </div>
+  </div>
+  <p><strong>Problem:</strong> when a held Overdub gate, Cue, or Erase lets go is decided twice, once in each adapter, so Web interface tests pass against a copy of the rule the iPad actually meets.</p>
+  <p><strong>Solution:</strong> the adapters only pass on each hold ping with its client and time; the Web interface module owns the silence window and the per-client release.</p>
+  <ul class="list-disc pl-6 text-sm text-slate-700">
+    <li>locality: one hold rule, one place</li>
+    <li>Wire interface shrinks</li>
+    <li>tests cover the rule the iPad meets</li>
+    <li>adapters become plain transport</li>
+  </ul>
+</article>
+
+<!-- 3 -->
+<article id="page" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-3">3 · Close the page state seam in the Web interface</h2>
+    <span class="rounded-full bg-amber-100 text-amber-800 text-xs px-2 py-0.5">Worth exploring</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 text-xs px-2 py-0.5">in-process</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-600 grid sm:grid-cols-2 gap-x-6">
+    <li>app/web/index.html (2039 lines, ~1790 of script, 21 commits)</li>
+    <li>app/web/page_state.js (tested)</li>
+    <li>app/web/gestures.js (tested)</li>
+  </ul>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+      <p class="lbl text-slate-500 mb-3">Mass: interface vs implementation</p>
+      <div class="flex items-end gap-8 h-64 px-4">
+        <div class="flex flex-col items-center gap-2">
+          <div class="flex items-end gap-1 h-56">
+            <div class="w-10 bg-red-200 border-2 border-red-500" style="height:88%"></div>
+            <div class="w-10 bg-slate-300 border-2 border-slate-500" style="height:100%"></div>
+          </div>
+          <span class="lbl text-slate-600 text-center">page state<br/>before</span>
+        </div>
+        <div class="flex flex-col items-center gap-2">
+          <div class="flex items-end gap-1 h-56">
+            <div class="w-10 bg-emerald-200 border-2 border-emerald-600" style="height:22%"></div>
+            <div class="w-10 deep border-2 border-slate-900" style="height:100%"></div>
+          </div>
+          <span class="lbl text-slate-600 text-center">page state<br/>after</span>
+        </div>
+        <div class="text-xs text-slate-600 space-y-2 pb-10">
+          <p><span class="inline-block w-3 h-3 bg-red-200 border border-red-500"></span> interface: the whole <span class="font-mono">state</span> bag</p>
+          <p><span class="inline-block w-3 h-3 bg-slate-300 border border-slate-500"></span> implementation</p>
+          <p class="font-mono">state.local ×97<br/>state.remote ×20<br/>state.page* ×26</p>
+        </div>
+      </div>
+    </div>
+    <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+      <p class="lbl text-slate-500 mb-2">After: the page paints, the module decides</p>
+      <pre class="mermaid">
+flowchart TB
+  DOM["index.html<br/>paint + pointer events"]
+  DOM -->|"finger down · value · up<br/>tap · page"| PS
+  PS["page state<br/>values · locks · paging<br/>transform · ADSR shape"]
+  PS -->|"view to paint"| DOM
+  PS <-->|socket| APP[(app)]
+  classDef deep fill:#0f172a,stroke:#0f172a,color:#f8fafc;
+  class PS deep
+      </pre>
+    </div>
+  </div>
+  <p><strong>Problem:</strong> page_state exports its internal state object, and index.html reads and writes it directly across ~200 call sites, so the tested module does not own the rules the page acts on (paging, transform, ADSR geometry, the ~18 pointer lift handlers).</p>
+  <p><strong>Solution:</strong> page_state takes events and returns what to paint; paging, the Source transform, and the ADSR shape move behind it, and index.html only paints and forwards pointer events.</p>
+  <ul class="list-disc pl-6 text-sm text-slate-700">
+    <li>locality: page rules leave index.html</li>
+    <li>node tests reach paging and transform</li>
+    <li>interface shrinks to events + view</li>
+  </ul>
+  <p class="rounded bg-amber-50 border border-amber-200 text-amber-900 text-sm px-3 py-2">ADR-0001 keeps one served page with scripts inlined. This candidate keeps that: it moves code between inlined scripts, not out of the page.</p>
+</article>
+
+<!-- 4 -->
+<article id="controls" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-3">4 · Route every control write through the Instrument</h2>
+    <span class="rounded-full bg-amber-100 text-amber-800 text-xs px-2 py-0.5">Worth exploring</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 text-xs px-2 py-0.5">in-process</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-600 grid sm:grid-cols-2 gap-x-6">
+    <li>app/src/ui/ParamBus.hpp</li>
+    <li>app/src/control/Instrument.*</li>
+    <li>app/src/App.cpp (46 reads/writes by name)</li>
+    <li>app/src/io/Export.cpp · ui/ControlsPanel.cpp</li>
+  </ul>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+      <p class="lbl text-slate-500 mb-2">Before: writes go around the Instrument</p>
+      <pre class="mermaid">
+flowchart LR
+  Web[Web interface] --> I[Instrument]
+  Keys[Hotkeys] --> I
+  Panel[Mac controls] --> I
+  I --> PB[(controls)]
+  Link[Link tempo] -.->|setFloat bpm| PB
+  Boot[launch restore] -.->|videos_folder| PB
+  Win[preview window close] -.->|setBool| PB
+  App[App] -.->|"getFloat(prefix+'mode')"| PB
+  classDef leak stroke:#dc2626,stroke-width:2px,color:#991b1b;
+  class Link,Boot,Win,App leak
+      </pre>
+    </div>
+    <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+      <p class="lbl text-slate-500 mb-2">After: one way in</p>
+      <pre class="mermaid">
+flowchart LR
+  Web[Web interface] --> I
+  Keys[Hotkeys] --> I
+  Panel[Mac controls] --> I
+  Link[Link tempo] --> I
+  Boot[launch restore] --> I
+  I["Instrument<br/>sets · clamps · follows on<br/>gives typed settings"] --> PB[(controls)]
+  classDef deep fill:#0f172a,stroke:#0f172a,color:#f8fafc;
+  class I deep
+      </pre>
+    </div>
+  </div>
+  <p><strong>Problem:</strong> CONTEXT says no surface changes a control by itself, yet App still writes the tempo from Link, the Videos folder at launch, and the preview window switch straight into the controls, and rebuilds gate and FX settings from name strings.</p>
+  <p><strong>Solution:</strong> the Instrument takes those writes too, and hands out the gate, FX, and framing settings it already knows the names of.</p>
+  <ul class="list-disc pl-6 text-sm text-slate-700">
+    <li>leverage: one interface for every surface</li>
+    <li>name strings stay inside the Instrument</li>
+    <li>Link tempo testable with a fake</li>
+  </ul>
+</article>
+
+<!-- 5 -->
+<article id="snapshot" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-3">5 · Fold the snapshot into the Web interface module</h2>
+    <span class="rounded-full bg-slate-200 text-slate-700 text-xs px-2 py-0.5">Speculative</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 text-xs px-2 py-0.5">in-process</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-600 grid sm:grid-cols-2 gap-x-6">
+    <li>app/src/remote/RemoteApply.* (remoteSnapshot, 8 positional params)</li>
+    <li>app/src/remote/WebInterface.* (WebLive, 15 fields)</li>
+    <li>app/src/App.cpp (six shown* carry-overs)</li>
+    <li>app/tests/setup_test.cpp · remote_session_test.cpp</li>
+  </ul>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+      <p class="lbl text-slate-500 mb-3">Before: the same live state, three shapes</p>
+      <div class="space-y-2">
+        <div class="h-12 border-l-4 border-slate-400 bg-white px-3 flex items-center justify-between"><span class="lbl">App · shown* locals</span><span class="text-xs text-slate-500">6 fields</span></div>
+        <div class="h-12 border-l-4 border-slate-400 bg-white px-3 flex items-center justify-between"><span class="lbl">WebLive</span><span class="text-xs text-slate-500">15 fields</span></div>
+        <div class="h-12 border-l-4 border-slate-400 bg-white px-3 flex items-center justify-between"><span class="lbl">RemoteLive</span><span class="text-xs text-slate-500">8 fields</span></div>
+        <div class="h-12 border-l-4 border-red-500 bg-red-50 px-3 flex items-center justify-between"><span class="lbl text-red-800">remoteSnapshot(…)</span><span class="text-xs text-red-700">8 positional params, tested directly</span></div>
+      </div>
+    </div>
+    <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram flex flex-col justify-center">
+      <p class="lbl text-slate-500 mb-3">After: one band</p>
+      <div class="deep h-40 border-l-8 border-emerald-500 rounded px-4 flex flex-col justify-center">
+        <span class="lbl text-slate-200">Web interface · frame(Instrument, what was shown)</span>
+        <span class="text-xs text-slate-400 mt-2">snapshot, catalog, dedupe, failures: internal; tests read what MemoryWire was sent</span>
+      </div>
+    </div>
+  </div>
+  <p><strong>Problem:</strong> what the page sees is assembled in App, copied into WebLive, copied again into RemoteLive, then passed positionally to remoteSnapshot, which tests call past the Web interface.</p>
+  <p><strong>Solution:</strong> remoteSnapshot becomes internal to the Web interface, which reads one "what was shown" value (the output of candidate 1); tests assert on what the Wire was sent.</p>
+  <ul class="list-disc pl-6 text-sm text-slate-700">
+    <li>interface is the test surface</li>
+    <li>delete two copy structs</li>
+    <li>pairs with candidate 1</li>
+  </ul>
+</article>
+
+</section>
+
+<section id="top-recommendation" class="rounded-2xl deep p-8 space-y-3">
+  <p class="lbl text-slate-400">Top recommendation</p>
+  <h2 class="font-serif text-3xl"><a href="#frame" class="underline decoration-emerald-400">Deepen the frame of the Instrument</a></h2>
+  <p class="text-slate-300 max-w-3xl">App.cpp changed in 28 of the last 47 commits, and it is where Erase, Bake FX, Cue, and Export meet without a test; one frame module with a picture port turns that wiring into something tests can drive, and it gives candidates 4 and 5 their natural home.</p>
+</section>
+
+</main>
+</body>
+</html>
