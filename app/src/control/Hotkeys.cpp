@@ -6,10 +6,9 @@ HotkeyHolds Hotkeys::frame(Instrument& instrument, const KeysDown& down, HotkeyH
 	if (textField)
 		holds = {};
 	else {
-		if (down.showUi && !was.showUi) instrument.toggle("show_ui");
+		if (down.showCard && !was.showCard) instrument.toggle("show_card");
 		for (int d = 0; d < 10; ++d)
-			if (down.digit[d] && !was.digit[d])
-				instrument.setNumber("record_blend_opacity", d == 0 ? 1.0 : d / 10.0);
+			if (down.digit[d] && !was.digit[d]) instrument.setNumber("record_blend_opacity", d == 0 ? 1.0 : d / 10.0);
 		if (down.sourcePrev && !was.sourcePrev) instrument.stepSourceKind(-1);
 		if (down.sourceNext && !was.sourceNext) instrument.stepSourceKind(+1);
 		if (down.blendPrev && !was.blendPrev) instrument.nudge("record_blend_mode", -1);

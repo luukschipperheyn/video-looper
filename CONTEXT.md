@@ -105,7 +105,7 @@ One named value a performer sets, such as the opacity or the tempo. Each has a d
 _Avoid_: param, parameter, setting
 
 **Instrument**:
-The looper as the thing that is played. Every control surface (the Mac controls, the hotkeys, the Web interface) asks the instrument for a change; none of them changes a control by itself.
+The looper as the thing that is played. Every control surface (the Mac menus, the hotkeys, the Web interface) asks the instrument for a change; none of them changes a control by itself.
 _Avoid_: app, engine, backend
 
 **Web interface**:

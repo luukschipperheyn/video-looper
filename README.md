@@ -70,10 +70,10 @@ xcrun clang-format -i $(git ls-files 'app/src/*.cpp' 'app/src/*.hpp' 'app/src/*.
 |-----|--------|
 | Space | Hold to overdub into the loop |
 | C | Hold to cue (preview overdub, no write) |
-| U | Toggle UI |
-| V | Load random file from videos folder (commit) |
+| U, ⌘K | Show or hide the connect card |
+| V | Load a random Video from the Videos folder |
 | 1–9, 0 | Record opacity |
 | `[` `]` | Blend mode |
 | `'` `\` | FX mode |
 
-ImGui **Controls** panel: Live (source, envelope, FX, disk record) and Settings (Link, tempo, preview).
+Play from the Web interface: scan the connect card's QR code with the iPad. The Mac menus hold the rest: **Looper** (Web interface URL, Videos folders, Open Video, Export file), **Link** (Ableton Link, Start/Stop Sync, quantum), and **Display** (Preview in a Corner, Preview in Its Own Window, Playheads).

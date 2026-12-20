@@ -35,7 +35,6 @@ public:
 	bool takeDraw(std::string& png) override;
 	PadHolds pads() const override;
 	void releaseHolds() override;
-	void setSilenceWindow(int ms) override { silenceMs = ms; }
 	void setClock(TimePoint (*fn)()) { clock = fn; }
 	std::string token() const { return tok; }
 	std::string url() const override;
@@ -84,6 +83,5 @@ private:
 	std::vector<std::string> outbox;
 	mutable std::mutex holdMutex;
 	std::map<int, Holds> holds;
-	std::atomic<int> silenceMs{300};
 	std::atomic<TimePoint (*)()> clock{&std::chrono::steady_clock::now};
 };

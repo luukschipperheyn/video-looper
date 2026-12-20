@@ -479,7 +479,7 @@ bool RemoteSession::readFrames(Client& client) {
 }
 
 PadHolds RemoteSession::pads() const {
-	TimePoint since = clock.load()() - std::chrono::milliseconds(silenceMs.load());
+	TimePoint since = clock.load()() - std::chrono::milliseconds(kSilenceMs);
 	PadState out{false, false, false};
 	std::lock_guard<std::mutex> lock(holdMutex);
 	for (const auto& [fd, h] : holds) {

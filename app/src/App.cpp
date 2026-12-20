@@ -9,6 +9,7 @@
 #include "backends/imgui_impl_glfw.h"
 #include "backends/imgui_impl_opengl3.h"
 
+#include "control/ConnectCard.hpp"
 #include "control/Hotkeys.hpp"
 #include "control/Instrument.hpp"
 #include "gl/Compositor.hpp"
@@ -20,7 +21,9 @@
 #include "looper/OverdubGate.hpp"
 #include "util/HotReload.hpp"
 #include "ui/ParamBus.hpp"
-#include "ui/ControlsPanel.hpp"
+#include "ui/ConnectCardView.hpp"
+#include "ui/MacMenus.hpp"
+#include "util/TrackingFrames.hpp"
 #include "clock/Clock.hpp"
 #include "io/DrawImage.hpp"
 #include "io/VideoSource.hpp"
@@ -123,14 +126,8 @@ int App::run() {
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
 	ImGuiIO& io = ImGui::GetIO();
-	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-	io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+	io.IniFilename = nullptr; // no ImGui windows to remember
 	ImGui::StyleColorsDark();
-	if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
-		ImGuiStyle& style = ImGui::GetStyle();
-		style.WindowRounding = 0.0f;
-		style.Colors[ImGuiCol_WindowBg].w = 1.0f;
-	}
 	ImGui_ImplGlfw_InitForOpenGL(window, true);
 	ImGui_ImplOpenGL3_Init("#version 410");
 
@@ -181,14 +178,21 @@ int App::run() {
 	double lastTime = glfwGetTime();
 
 	Hotkeys hotkeys;
+	ConnectCard card;
+	// The card's URL, read once a second: RemoteSession::url() walks the network interfaces.
+	std::string cardUrl;
+	double cardUrlAt = -1.0;
+	bool cardUrlToken = false;
+	MacMenus menus(params, instrument, web, link, folders);
 
-	while (!glfwWindowShouldClose(window)) {
-		glfwPollEvents();
-
+	// One frame, from the hotkeys to the swap. The main loop runs it after each poll; TrackingFrames runs it while
+	// a menu is open or the window is being resized.
+	auto runFrame = [&] {
+		glfwMakeContextCurrent(window);
 		KeysDown down;
 		HotkeyHolds levels;
 		auto keyDown = [&](int key) { return glfwGetKey(window, key) == GLFW_PRESS; };
-		down.showUi = keyDown(GLFW_KEY_U);
+		down.showCard = keyDown(GLFW_KEY_U);
 		const int digitKey[] = {GLFW_KEY_0, GLFW_KEY_1, GLFW_KEY_2, GLFW_KEY_3, GLFW_KEY_4,
 		                        GLFW_KEY_5, GLFW_KEY_6, GLFW_KEY_7, GLFW_KEY_8, GLFW_KEY_9};
 		for (int d = 0; d < 10; ++d)
@@ -240,7 +244,8 @@ int App::run() {
 		bool hasPicture = (srcKind == (int)SourceKind::File || srcKind == (int)SourceKind::Webcam) &&
 		                  source.frameWidth() > 0 && source.frameHeight() > 0;
 		SourcePlacement placed{};
-		if (hasPicture) placed = sourcePlacement(kLoopWidth, kLoopHeight, source.frameWidth(), source.frameHeight(), params);
+		if (hasPicture)
+			placed = sourcePlacement(kLoopWidth, kLoopHeight, source.frameWidth(), source.frameHeight(), params);
 		WholeStamp sourceStamp = compositor.drawSource(static_cast<SourceKind>(srcKind), t, placed,
 		                                               params.getBool("video_bars"), hasPicture);
 
@@ -293,10 +298,9 @@ int App::run() {
 		live.loadFailure = source.takeLoadFailure();
 		live.loadSwapped = source.loadSwapped();
 		live.exportFailure = exportFailure;
-		live.enabled = params.getBool("ipad_page");
 		live.tokenRequired = params.getBool("ipad_token");
-		live.silenceMs = int(params.getFloat("silence_ms"));
 		WebInterface::Step step = web.frame(instrument, live);
+		card.frame(instrument, web.clientCount());
 		if (step.hasDraw) {
 			std::vector<unsigned char> bgra;
 			int drawW = 0;
@@ -362,9 +366,7 @@ int App::run() {
 			ContainRect inset =
 				containRect(kLoopWidth, kLoopHeight, static_cast<int>(w * scale), static_cast<int>(h * scale));
 			GLuint preview = compositor.image(pictures.previewed);
-			if (params.getBool("debug_preview_backbuffer")) preview = ring.textureAtBack(looped.idx0);
-			if (inset.w > 0 && inset.h > 0)
-				compositor.show(preview, w - inset.w - margin, margin, inset.w, inset.h);
+			if (inset.w > 0 && inset.h > 0) compositor.show(preview, w - inset.w - margin, margin, inset.w, inset.h);
 			glViewport(0, 0, w, h);
 		}
 
@@ -399,22 +401,29 @@ int App::run() {
 		ImGui_ImplOpenGL3_NewFrame();
 		ImGui_ImplGlfw_NewFrame();
 		ImGui::NewFrame();
-		{
-			ControlsPanel panel;
-			panel.draw(params, instrument, link, ring, dt, source, web, folders);
+		if (params.getBool("show_card")) {
+			bool token = params.getBool("ipad_token");
+			if (cardUrlAt < 0 || now - cardUrlAt >= 1.0 || token != cardUrlToken) {
+				cardUrl = web.url();
+				cardUrlAt = now;
+				cardUrlToken = token;
+			}
+			drawConnectCard(cardUrl, web.enabled());
 		}
 		if (params.getBool("show_playheads")) looper.drawHeadsOverlay(w, h);
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-		if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
-			GLFWwindow* backup_current_context = glfwGetCurrentContext();
-			ImGui::UpdatePlatformWindows();
-			ImGui::RenderPlatformWindowsDefault();
-			glfwMakeContextCurrent(backup_current_context);
-		}
 
 		setupSaver.observe(captureSetup(params, folders), now);
 		glfwSwapBuffers(window);
+	};
+
+	{
+		TrackingFrames tracking(runFrame);
+		while (!glfwWindowShouldClose(window)) {
+			glfwPollEvents();
+			runFrame();
+		}
 	}
 
 	setupSaver.flush();

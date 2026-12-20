@@ -59,11 +59,7 @@ struct Rig {
 		: instrument(params, source, folders, presets, [this](float bpm) { linkTempo = bpm; }),
 		  web(wire, std::move(usage)) {}
 
-	WebInterface::Step frame(const WebLive& extra) {
-		WebLive live = extra;
-		live.enabled = true;
-		return web.frame(instrument, live);
-	}
+	WebInterface::Step frame(const WebLive& live) { return web.frame(instrument, live); }
 
 	WebInterface::Step frame() {
 		WebLive live{params, folders};
@@ -96,6 +92,24 @@ int main() {
 	std::filesystem::remove_all(dir);
 	std::filesystem::create_directories(dir);
 
+	{
+		Rig rig;
+		check(!rig.wire.enabled(), "the Web interface waits for the first frame");
+		rig.frame();
+		check(rig.wire.enabled() && rig.wire.starts() == 1, "the first frame opens the Web interface, with no control");
+		rig.frame();
+		check(rig.wire.enabled() && rig.wire.starts() == 1, "the Web interface stays open and is not opened again");
+		check(rig.web.enabled(), "the Web interface says it is listening");
+	}
+	{
+		Rig rig;
+		rig.wire.refuseStart();
+		rig.frame();
+		rig.frame();
+		rig.frame();
+		check(!rig.wire.enabled() && !rig.web.enabled() && rig.wire.starts() == 1,
+		      "a failed start is not tried again");
+	}
 	{
 		Rig rig;
 		rig.params.setInt("webcam_index", 2);

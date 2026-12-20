@@ -28,7 +28,8 @@ std::string MemoryWire::thumb(const std::string& name) const {
 }
 
 void MemoryWire::setEnabled(bool on) {
-	listening = on;
+	if (on && !listening) ++startCount;
+	listening = on && !refuse;
 }
 
 bool MemoryWire::enabled() const {
@@ -36,10 +37,6 @@ bool MemoryWire::enabled() const {
 }
 
 void MemoryWire::setTokenRequired(bool) {}
-
-void MemoryWire::setSilenceWindow(int ms) {
-	silenceMs = ms;
-}
 
 void MemoryWire::setSnapshot(std::string json) {
 	snapshot = std::move(json);
@@ -66,7 +63,7 @@ bool MemoryWire::takeDraw(std::string& png) {
 }
 
 PadHolds MemoryWire::pads() const {
-	TimePoint since = std::chrono::steady_clock::now() - std::chrono::milliseconds(silenceMs);
+	TimePoint since = std::chrono::steady_clock::now() - std::chrono::milliseconds(kSilenceMs);
 	return {gate > since, cue > since, erase > since};
 }
 

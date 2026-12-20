@@ -227,8 +227,8 @@ int main() {
 	check(!kindNudge.ok && kindNudge.reason == "bad value" && params.getInt("source_kind") == 0 &&
 	          int(source.webcams.size()) == cams,
 	      "14. nudge of source_kind is refused and the kind stays");
-	bool shown = params.getBool("show_ui");
-	check(instrument.toggle("show_ui").ok && params.getBool("show_ui") == !shown, "14. toggle flips show_ui");
+	bool shown = params.getBool("show_card");
+	check(instrument.toggle("show_card").ok && params.getBool("show_card") == !shown, "14. toggle flips show_card");
 	float bpm = params.getFloat("bpm");
 	Outcome toggled = instrument.toggle("bpm");
 	check(!toggled.ok && toggled.reason == "bad value" && params.getFloat("bpm") == bpm,

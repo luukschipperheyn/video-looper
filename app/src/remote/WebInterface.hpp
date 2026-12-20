@@ -28,9 +28,7 @@ struct WebLive {
 	std::string loadFailure;
 	bool loadSwapped = false;
 	std::string exportFailure;
-	bool enabled = false;
 	bool tokenRequired = true;
-	int silenceMs = 300;
 };
 
 class WebInterface {
@@ -49,8 +47,10 @@ public:
 		bool hasDraw = false;
 	};
 
+	// The first frame opens the server. A failed start is not tried again.
 	Step frame(Instrument& instrument, const WebLive& live);
 	void setUsageFile(std::filesystem::path path);
+	// True while the server listens.
 	bool enabled() const;
 	std::string url() const;
 	int clientCount() const;
@@ -64,6 +64,7 @@ private:
 	Wire* wire = nullptr;
 	std::filesystem::path usagePath;
 	std::unique_ptr<UsageLog> usage;
+	bool opened = false;
 	std::string sourceFailure;
 	std::string exportSeen;
 	std::string lastSent;

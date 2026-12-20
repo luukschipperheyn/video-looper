@@ -15,11 +15,14 @@ public:
 	void pushDraw(std::string png);
 	const std::vector<std::string>& sent() const { return out; }
 	std::string thumb(const std::string& name) const;
+	// The next start fails, as when the port is taken.
+	void refuseStart() { refuse = true; }
+	// How many times something asked it to start listening.
+	int starts() const { return startCount; }
 
 	void setEnabled(bool on) override;
 	bool enabled() const override;
 	void setTokenRequired(bool on) override;
-	void setSilenceWindow(int ms) override;
 	void setSnapshot(std::string json) override;
 	void send(std::string frame) override;
 	void setThumbs(std::vector<std::pair<std::string, std::string>> nameAndBytes) override;
@@ -32,7 +35,8 @@ public:
 
 private:
 	bool listening = false;
-	int silenceMs = 300;
+	bool refuse = false;
+	int startCount = 0;
 	std::vector<Inbound> inbox;
 	std::vector<std::string> out;
 	std::string snapshot;

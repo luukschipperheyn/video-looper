@@ -43,7 +43,7 @@ struct Outcome {
 	std::string reason;
 };
 
-// Carries out what a performer asks for, whichever surface it came from: the Mac controls, the hotkeys, or the
+// Carries out what a performer asks for, whichever surface it came from: the Mac menus, the hotkeys, or the
 // Web interface. Setting a control clamps it to the control table's range and does what follows from it.
 //
 // Every Video load asks the Source for that Video's own loop range: from its preset, else the table defaults.
